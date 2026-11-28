@@ -94,3 +94,46 @@ export function CopyDialog({ text, onClose, returnFocus }: CopyDialogProps) {
     </DialogShell>
   )
 }
+
+export interface ConfirmLedDialogProps {
+  /** One line per change, from `diffLines`. */
+  lines: string[]
+  /** Closes the dialog and keeps the draft. Escape does the same. */
+  onKeep: () => void
+  onSave: () => void
+  /** The Save button. */
+  returnFocus: () => HTMLElement | null
+}
+
+/** Asks before a save that re-creates the LED outputs, with what changes. */
+export function ConfirmLedDialog({ lines, onKeep, onSave, returnFocus }: ConfirmLedDialogProps) {
+  return (
+    <DialogShell
+      title="Save LED hardware?"
+      description="Saving re-creates the LED outputs. Segments may be adjusted to fit."
+      showCloseButton={false}
+      returnFocus={returnFocus}
+      onClose={onKeep}
+    >
+      <ul className="flex flex-col gap-1.5 rounded-md border bg-muted/40 p-3 text-sm tabular-nums">
+        {lines.map((line, i) => (
+          <li key={i} className="flex gap-2">
+            <span aria-hidden="true" className="text-muted-foreground">
+              ·
+            </span>
+            <span>{line}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="text-[13px] text-muted-foreground">No reboot needed. The lights may blink once.</p>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onKeep}>
+          Keep editing
+        </Button>
+        <Button type="button" onClick={onSave}>
+          Save outputs
+        </Button>
+      </DialogFooter>
+    </DialogShell>
+  )
+}

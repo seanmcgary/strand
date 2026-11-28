@@ -15,6 +15,7 @@ import { RebootDialog } from "@/components/device/rebootDialog"
 import { LightsTab } from "@/components/lights/lightsTab"
 import { PresetsTab } from "@/components/presets/presetsTab"
 import { DeviceSection } from "@/components/settings/deviceSection"
+import { LedHardware } from "@/components/settings/ledSection"
 import { PinDialog } from "@/components/settings/pinDialog"
 import { CopyDialog, LeaveDialog, RemoveDialog } from "@/components/settings/settingsDialogs"
 import { SettingsView } from "@/components/settings/settingsView"
@@ -70,6 +71,7 @@ import {
   selectPresets,
   type DevicePresets,
 } from "@/store/slices/presets"
+import { ledPatch, type LedDraft } from "@/settings/ledModel"
 import { SECTIONS, devicePatch, draftFor, type DeviceDraft, type FormSection, type SectionId } from "@/settings/sections"
 import {
   cancelPin,
@@ -78,7 +80,9 @@ import {
   formDiscarded,
   formKey,
   formOpened,
+  loadCaps,
   loadConfig,
+  loadPins,
   openPin,
   pinTyped,
   saveSection,
@@ -183,6 +187,8 @@ const actions = {
   cancelPin,
   pinTyped,
   loadConfig,
+  loadCaps,
+  loadPins,
   formOpened,
   formClosed,
   draftChanged,
@@ -255,6 +261,10 @@ interface HandlerProps {
   onPinSubmit: (pin: string) => void
   onDeviceChange: (draft: DeviceDraft) => void
   onDeviceSave: () => void
+  onLedChange: (draft: LedDraft) => void
+  onLedSave: () => void
+  /** Reads the LED capabilities and pins again, whichever failed. */
+  onLedRetry: () => void
   onCopy: (text: string, what: string) => void
   onAskRemove: () => void
   onRemoveCancel: () => void
@@ -338,6 +348,10 @@ function syncSettings(p: Props, prev: Props | null) {
   if (open && (!wasOpen || pathChanged)) {
     p.loadConfig(p.id)
     if (sameOnline) p.loadInfo(p.id)
+    if (section === "led-hardware") {
+      p.loadCaps(p.id)
+      p.loadPins(p.id)
+    }
     // These props predate the load; the form opens when the new config is in.
     return
   }
@@ -391,6 +405,31 @@ function formSections(props: Props): Partial<Record<SectionId, ReactNode>> {
           onSave={props.onDeviceSave}
           onDiscard={() => props.formDiscarded()}
           onRemove={props.onAskRemove}
+        />
+      ),
+    }
+  }
+  if (draft.section === "led-hardware" && form.base.section === "led-hardware") {
+    return {
+      system,
+      "led-hardware": (
+        <LedHardware
+          device={props.device!}
+          online={isOnline(props)}
+          caps={props.settings.caps}
+          pins={props.settings.pins}
+          info={props.entry.info}
+          draft={draft.v}
+          base={form.base.v}
+          dirty={props.dirty}
+          saving={form.saving}
+          disabled={form.saving || !isOnline(props)}
+          offline={!isOnline(props)}
+          onChange={props.onLedChange}
+          onSave={props.onLedSave}
+          onDiscard={() => props.formDiscarded()}
+          onUnlock={props.onUnlock}
+          onRetry={props.onLedRetry}
         />
       ),
     }
@@ -628,6 +667,18 @@ export default compose<Props, Record<string, never>>(
     onDeviceSave: (p) => () => {
       if (p.form?.draft.section !== "device") return
       p.saveSection({ deviceId: p.id, section: "device", label: "Device settings", patch: devicePatch(p.form.draft.v), after: "none" })
+    },
+    onLedChange: (p) => (draft: LedDraft) => {
+      p.draftChanged({ section: "led-hardware", v: draft })
+    },
+    onLedSave: (p) => () => {
+      const form = p.form
+      if (form?.draft.section !== "led-hardware" || form.base.section !== "led-hardware") return
+      p.saveSection({ deviceId: p.id, section: "led-hardware", label: "LED hardware", patch: ledPatch(form.base.v, form.draft.v), after: "none" })
+    },
+    onLedRetry: (p) => () => {
+      if (p.settings.caps.status === "error") p.loadCaps(p.id)
+      if (p.settings.pins.status === "error") p.loadPins(p.id)
     },
     // Copies inside the click, which browsers require. A blocked or missing clipboard shows the text to select by hand.
     onCopy: (p) => (text: string, what: string) => {

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react"
-import { CopyDialog, LeaveDialog, RemoveDialog } from "@/components/settings/settingsDialogs"
+import { ConfirmLedDialog, CopyDialog, LeaveDialog, RemoveDialog } from "@/components/settings/settingsDialogs"
 
 const meta = { title: "Settings/Dialogs" } satisfies Meta
 export default meta
@@ -21,4 +21,15 @@ export const Removing: Story = {
 
 export const Copy: Story = {
   render: () => <CopyDialog text={"Backyard (Strand diagnostics, 2026-11-28T10:00:00.000Z)\nIP address: 192.168.1.42"} onClose={noop} returnFocus={() => null} />,
+}
+
+export const ConfirmLed: Story = {
+  render: () => (
+    <ConfirmLedDialog
+      lines={["Output 1: 150 → 100 LEDs", "Output 2: starts at 150 → 100", "Current limit: 5.0 A → 6.0 A"]}
+      onKeep={noop}
+      onSave={noop}
+      returnFocus={() => null}
+    />
+  ),
 }

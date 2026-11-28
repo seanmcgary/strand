@@ -1,4 +1,4 @@
-import type { Capabilities, LedOutput, PinInfo, WledConfig } from "../../shared/apiTypes"
+import type { Capabilities, ConfigPatch, LedOutput, PinInfo, WledConfig } from "../../shared/apiTypes"
 import { pinLabel } from "@/lights/model"
 import { formatAmps } from "./format"
 
@@ -100,6 +100,15 @@ export function autoStarts(outs: OutputDraft[]): OutputDraft[] {
 }
 
 export const outputsChanged = (base: LedDraft, next: LedDraft): boolean => JSON.stringify(base.outs) !== JSON.stringify(next.outs)
+
+/**
+ * The LED save's patch. It sends `ins` only when the outputs changed: writing
+ * `ins` re-creates the LED buses, so a new current limit alone must not blink the lights.
+ */
+export const ledPatch = (base: LedDraft, next: LedDraft): ConfigPatch => ({
+  hw: { led: outputsChanged(base, next) ? fromLedDraft(next) : { maxpwr: next.maxpwr } },
+  light: { "scale-bri": next.scaleBri },
+})
 
 export function recommendedSupply(outs: OutputDraft[], types: LedType[]): { fullWhiteA: number; typicalA: number } {
   const total = 100 + outs.filter((o) => isDigital(typeIn(types, o.type))).reduce((t, o) => t + lenOf(o) * maPerLed(o.ledma), 0)

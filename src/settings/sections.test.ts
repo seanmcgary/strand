@@ -100,4 +100,13 @@ describe("isDirty", () => {
     expect(isDirty(base, { ...base, v: { ...base.v, name: "Yard" } })).toBe(true)
     expect(isDirty(base, draftFor("device", cfg()))).toBe(false)
   })
+
+  // Fails if a cleared number field (NaN) compares equal to a null in the base, as plain JSON.stringify makes it.
+  it("keeps NaN apart from null", () => {
+    const base = draftFor("led-hardware", cfg())
+    if (base.section !== "led-hardware") throw new Error("section")
+    const nullBase = { ...base, v: { ...base.v, maxpwr: null as unknown as number } }
+    expect(isDirty(nullBase, { ...base, v: { ...base.v, maxpwr: NaN } })).toBe(true)
+    expect(isDirty(base, { ...base, v: { ...base.v, maxpwr: NaN } })).toBe(true)
+  })
 })

@@ -66,8 +66,10 @@ export function draftFor(section: FormSection, cfg: WledConfig): SectionDraft {
 /** What "has anything changed?" compares: the exact patch for network and sync, the draft for the rest. */
 const projection = (s: SectionDraft): unknown => (s.section === "network" ? netPatch(s.v) : s.section === "sync" ? syncPatch(s.v) : s.v)
 
-export const isDirty = (base: SectionDraft, draft: SectionDraft): boolean =>
-  base.section !== draft.section || JSON.stringify(projection(base)) !== JSON.stringify(projection(draft))
+/** JSON with NaN kept apart from null: a cleared number field is NaN, and must not read as a saved null. */
+const stable = (v: unknown): string => JSON.stringify(v, (_k, x: unknown) => (typeof x === "number" && !Number.isFinite(x) ? String(x) : x))
+
+export const isDirty = (base: SectionDraft, draft: SectionDraft): boolean => base.section !== draft.section || stable(projection(base)) !== stable(projection(draft))
 
 export function systemRows(info: WledInfo, uptime: number): [string, string][] {
   return [
