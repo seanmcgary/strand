@@ -62,6 +62,19 @@ it("adds a network that can be removed, and keeps a saved one", async () => {
   expect(screen.queryByText("Network 3")).toBeNull()
 })
 
+// Fails if removing a network passes its shown password on to the network that moves up into its place.
+it("keeps another network's password hidden after a remove", async () => {
+  await renderAt(PATH)
+  await click(screen.getByRole("button", { name: "Add" }))
+  await click(screen.getByRole("button", { name: "Add" }))
+  await type(field("net2-psk"), "third-password")
+  await click(within(entry("Network 2")).getByRole("button", { name: "Show password" }))
+  expect(field("net1-psk").type).toBe("text")
+  await click(within(entry("Network 2")).getByRole("button", { name: "Remove" }))
+  expect(field("net1-psk").value).toBe("third-password")
+  expect(field("net1-psk").type).toBe("password")
+})
+
 // Fails if a saved password can be cleared, which the device can't do, or Keep saved password does not undo Change.
 it("blocks clearing a saved password", async () => {
   await renderAt(PATH)

@@ -189,9 +189,9 @@ export function NetEntry({ n, i, count, errors, shown, onShow, onChange, onMode,
         psk={n.psk}
         error={err("psk")}
         hint={n.secured === false ? "This is an open network; no password needed." : "Leave empty for an open network."}
-        shown={!!shown[id("psk")]}
+        shown={!!shown[n.key]}
         onChange={(psk) => onChange({ psk })}
-        onShow={() => onShow(id("psk"))}
+        onShow={() => onShow(n.key)}
       />
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -260,7 +260,7 @@ export interface Scan {
 }
 
 interface LocalProps {
-  /** The password fields that show their text, by id. */
+  /** The password fields that show their text: a Wi-Fi entry's by its key (it keeps it when an entry above goes), the AP's as `ap-psk`. */
   shown: Record<string, boolean>
   setShown: (v: Record<string, boolean>) => void
   apAdvanced: boolean
