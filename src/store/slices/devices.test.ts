@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest"
 import type { Device } from "../../../shared/apiTypes"
 import { api, ApiError } from "@/api/client"
 import { makeStore } from "../index"
-import { devicesSlice, fetchDevices } from "./devices"
+import { devicesSlice, discover, fetchDevices } from "./devices"
 
 const device: Device = {
   id: "d1",
@@ -24,7 +24,7 @@ describe("devicesSlice", () => {
 
     await store.dispatch(fetchDevices())
 
-    expect(store.getState().devices).toEqual({ list: [device], status: "ok", error: null })
+    expect(store.getState().devices).toMatchObject({ list: [device], status: "ok", error: null })
   })
 
   // Fails if a rejected fetchDevices drops the server's error.
@@ -34,10 +34,23 @@ describe("devicesSlice", () => {
 
     await store.dispatch(fetchDevices())
 
-    expect(store.getState().devices).toEqual({
+    expect(store.getState().devices).toMatchObject({
       list: [],
       status: "error",
       error: { status: 504, code: "device_offline", message: "m" },
     })
+  })
+
+  // Fails if a new scan keeps the previous scan's devices on screen.
+  it("clears the old list when a scan starts", async () => {
+    const found = { mac: "aa", name: "Garage", ip: "10.0.0.3", host: "garage.local", ver: "0.15.0", ledCount: 1, arch: "esp32", alreadyAdded: false }
+    vi.spyOn(api, "discover").mockResolvedValueOnce([found]).mockReturnValueOnce(new Promise(() => {}))
+    const store = makeStore({ devices: devicesSlice.reducer })
+
+    await store.dispatch(discover())
+    expect(store.getState().devices.discovery.list).toEqual([found])
+    store.dispatch(discover())
+
+    expect(store.getState().devices.discovery).toEqual({ status: "loading", list: [], error: null })
   })
 })

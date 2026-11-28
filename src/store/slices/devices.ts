@@ -1,5 +1,5 @@
 import { createSlice } from "@reduxjs/toolkit"
-import type { Device } from "../../../shared/apiTypes"
+import type { DiscoveredDevice, Device } from "../../../shared/apiTypes"
 import { api } from "@/api/client"
 import { createApiThunk, type ThunkError } from "../createApiThunk"
 
@@ -7,11 +7,19 @@ export interface DevicesState {
   list: Device[]
   status: "idle" | "loading" | "ok" | "error"
   error: ThunkError | null
+  /** The last scan of the network, for the Add device page. */
+  discovery: { status: "idle" | "loading" | "ok" | "error"; list: DiscoveredDevice[]; error: ThunkError | null }
 }
 
-const initialState: DevicesState = { list: [], status: "idle", error: null }
+const initialState: DevicesState = { list: [], status: "idle", error: null, discovery: { status: "idle", list: [], error: null } }
 
 export const fetchDevices = createApiThunk<void, Device[]>("devices/fetch", () => api.listDevices())
+
+export const discover = createApiThunk<void, DiscoveredDevice[]>("devices/discover", () => api.discover())
+/** Looks for a WLED device at an address the user typed. Rejects with the server's message. */
+export const probeHost = createApiThunk<string, DiscoveredDevice>("devices/probeHost", (host) => api.probeHost(host))
+/** Adds the device at `host`. Rejects with the server's message. */
+export const addDevice = createApiThunk<string, Device>("devices/addDevice", (host) => api.addDevice(host))
 
 export const devicesSlice = createSlice({
   name: "devices",
@@ -31,6 +39,15 @@ export const devicesSlice = createSlice({
     .addCase(fetchDevices.rejected, (state, action) => {
       state.status = "error"
       state.error = action.payload ?? null
+    })
+    .addCase(discover.pending, (state) => {
+      state.discovery = { status: "loading", list: [], error: null }
+    })
+    .addCase(discover.fulfilled, (state, action) => {
+      state.discovery = { status: "ok", list: action.payload, error: null }
+    })
+    .addCase(discover.rejected, (state, action) => {
+      state.discovery = { status: "error", list: [], error: action.payload ?? null }
     })
   },
 })
