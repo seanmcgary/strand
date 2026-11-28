@@ -15,7 +15,7 @@
 Binding rules this change can touch:
 
 - The browser talks only to the app server, never to a device, and never builds WLED JSON: CLAUDE.md "Architecture constraints". The one exception is the "Open WLED Advanced UI" link, which the user opens in a new tab.
-- No polling of lighting state: CLAUDE.md. A Devices card reads `GET state` once. The device list (online status, not lighting state) is read again every 15 s on the Devices page (design line 6409). The System section reads `GET info` every 10 s while it is open (design lines 3104, 6416).
+- No polling of lighting state: CLAUDE.md. A Devices card reads `GET state` once. The device list (online status, not lighting state) is read again every 15 s on the Devices page, and on the device screen while a settings path is open (design line 6409; ruling 7). The System section reads `GET info` every 10 s while it is open (design lines 3104, 6416).
 - Settings has no boot preset field and writes only `def.on` and `def.bri` for defaults: CLAUDE.md, lights spec §4 and §6.7. No screen lists, edits or deletes WLED presets.
 - React hooks ban, `connect()` only in top-level screens, local UI state with `withState`: CONVENTIONS.md §3.
 - API calls through `createApiThunk` and `src/api/client.ts` only: CONVENTIONS.md §4.
@@ -70,7 +70,7 @@ The design does not make these choices, or the plan changes what it says. Each o
 6. **Capabilities need the PIN.** `GET capabilities` reads `/settings/s.js?p=2`, which WLED gates with the PIN (server spec §8.3 "Capabilities"); the mock never locks it. On `pin_required` the LED Hardware section shows a locked card with "Enter PIN". After any unlock, the slice reloads capabilities and pins that failed with `pin_required`.
 7. **Load errors that the design leaves on a skeleton get a card:** the device list (Devices page) uses the device page's existing "Couldn't load your devices" card; a config or capabilities error other than `device_offline` shows "Couldn't load the settings", the error message, and "Try again". A `device_offline` error shows `OfflineSection` as the design does (line 2985).
 8. **The leave guard covers in-app links and the tab keys**, not the browser's Back and Forward buttons. The design routes in memory, so it has no browser history to guard. A capture-phase click handler on the device screen catches every internal `<a href>` while the form is dirty; the tab arrow keys and Remove device use the same guarded navigate.
-9. **The device list refresh runs on the Devices page only.** The design refreshes it everywhere (line 6409). The device page keeps its current loads (prior plan Task 17).
+9. **The device list refresh runs on the Devices page, and on the device screen while a settings path is open (ruling 7).** The design refreshes it everywhere (line 6409). On Settings it lets a device that drops offline or comes back show while a section is open (RF3). The device screen's other tabs keep their current loads (prior plan Task 17).
 10. **A device's scenes and looks are deleted with it** (`ON DELETE CASCADE`, lights spec §8). The Remove dialog keeps the design's text and adds one sentence: "Its scenes and looks in Strand are deleted."
 11. **Discovery returns `host` with `:<port>` when the port is not 80**, so Add from the list reaches a device on another port (Task 1). The demo depends on it.
 12. **An address that does not parse gets a message that says what to type:** `400 invalid_request` with "Enter a hostname or IP address, like 192.168.1.90 or wled-porch.local." (Task 1). Today the Add page would show "That request isn't valid."
@@ -82,6 +82,14 @@ The design does not make these choices, or the plan changes what it says. Each o
     - "Its scenes and looks in Strand are deleted." (decision 10)
     - "Enter a hostname or IP address, like 192.168.1.90 or wled-porch.local." (decision 12)
     - Reasons on disabled buttons: Add output "This chip handles up to <maxLeds> LEDs in total." (the design's `ledErrors` total text); Wi-Fi Add "This device keeps up to three Wi-Fi networks."
+    - "Offline. You can still remove it from Strand." (the phone list's Device row while the device is offline; Decisions, entry 5)
+    - "The device is offline." (the Save bar while the device is offline, and the reason on buttons disabled offline; ruling 18)
+    - "Wait for the device to finish restarting." (the Save bar while the device reboots; Decisions, entry 15)
+    - "Waiting for the device's info." (Copy diagnostics before the info loads; ruling 18)
+    - "Enter all four digits." (Unlock before the PIN is complete; ruling 18)
+    - "To join an open network, add it as a new network." (an open network in the scan list, for a saved entry; ruling 17)
+    - "Enter the password for <ssid>." (also for a saved entry renamed to another network with no new password; Decisions, entry 8)
+    - "can't check" (Devices in sync: an online device whose config could not be read; Decisions, entry 11)
 
 ## Differences from the design
 
@@ -97,7 +105,9 @@ The design does not make these choices, or the plan changes what it says. Each o
 | D8 | Pending-reboot banner compares config with boot config | Server's `pending_reboot` list; it can also say "Wi-Fi" when the reboot after a Wi-Fi save failed | Server spec §12.4 and `server/routes/settings.ts` (the `"Wi-Fi"` entry). |
 | D9 | Reviewer "Prototype controls" panel (lines 6232-6403) | Not built | Not part of the product (lights plan decision 19). |
 | D10 | No boot preset field exists in the design's Device section | Nothing to drop; the rule stays: Device writes only `id.name`, `def.on`, `def.bri` | CLAUDE.md; lights spec §4, §6.7. |
-| D11 | Device list refresh everywhere; card state pushed by the mock | Devices page only; card state read once | Decision 9; CLAUDE.md (no polling of lighting state). |
+| D11 | Device list refresh everywhere; card state pushed by the mock | Devices page, and the device screen while a settings path is open (ruling 7); card state read once, and again when the device comes back online | Decision 9; CLAUDE.md (no polling of lighting state). |
+| D12 | "Save and reconnect?" names the access point as it is now (`f.base.ap.ssid`, line 4026) | Names the access point the save leaves: the draft's name, else the saved one | The device restarts with the saved access point, and the "lost" view names the same one (Decisions, entries 9 and 10). |
+| D13 | Offline: every section row but Advanced is "Unavailable while offline" (lines 2952-2954) | The Device row stays a link ("Offline. You can still remove it from Strand."), and Settings › Device shows the offline card with Remove device | A dead controller could not be removed otherwise (Decisions, entry 5). |
 
 ## File structure
 
@@ -839,7 +849,7 @@ Every screen, state, dialog, flow and toast of the design for these areas, and t
 | OfflineCard: dim lamp, muted link, lock badge, "Offline · last seen", Retry with spinner, chevron (2599-2619) | 4 |
 | Power and brightness optimistic writes, rollback toast "Couldn't change the lights" (2621-2644) | 4 |
 | Retry toasts "<name> is back online" / "<name> still isn't responding" (2645-2660) | 4 (built thunk) |
-| Device list refresh every 15 s (6409) | 4 (Devices page only, D11) |
+| Device list refresh every 15 s (6409) | 4 (Devices page), 7 (device screen while a settings path is open; D11) |
 | Add: back link, "Add a device" (2675-2678) | 5 |
 | Add: "On your network", "Looking for WLED controllers…" / "<n> found", "Scan again" (2680-2689) | 5 |
 | Add: scanning skeletons (2691-2694) | 5 |
@@ -930,6 +940,28 @@ Every screen, state, dialog, flow and toast of the design for these areas, and t
 | design assets | docs/design/strand-wled-spec.html                         |
 | gate          | approved 2026-11-28 (user: plan then implement immediately) |
 | round         | 0                                                         |
-| decisions     | 0                                                         |
+| decisions     | 19                                                        |
 
 ### Decisions
+
+One entry per change made during implementation: what the plan said, what was built, and why. The task is in parentheses.
+
+1. **Devices page: a card reads `GET state` again when its device comes back online** (Task 4). The plan said a card reads `GET state` once. Built: once, and again on each offline-to-online change. Why: a device that was power-cycled has a new state; this is a read of a newly reachable device, not a poll.
+2. **Settings reads the config only while the device is online** (Task 7). The plan said each settings path reads `GET config`. Built: the read runs while the device is online; an offline device shows the offline card at once. Why: a read of an offline device can only wait out the timeout.
+3. **The device screen reads the device list every 15 s while a settings path is open** (Task 7, preflight ruling 7). The plan said the Devices page only (decision 9, D11). Built as ruling 7 says; decision 9, D11 and the Global Constraints now say so. Why: without it the device never drops offline or comes back while Settings is open, so RF3 could not happen.
+4. **The Advanced section's device URL wraps with `break-all`** (Task 7). The plan set no wrapping. Why: a long host overflowed the page at 375 px.
+5. **An offline device can be removed from Settings › Device** (Task 8). The design disables every row but Advanced while offline. Built: the phone Device row stays a link with "Offline. You can still remove it from Strand.", and the Device section shows the offline card with Remove device (D13). Why: a dead controller would otherwise stay in the list.
+6. **Save is blocked while the device is offline** (Task 8). The plan disabled the fields offline. Built: the Save bar also blocks Save with "The device is offline.", in every form section. Why: a save to an offline device can only fail.
+7. **The output sheet's fields are disabled while the device is offline** (Task 11). The plan disabled the inline editor's fields. Built: the phone sheet does the same. Why: the two editors behave the same.
+8. **A saved Wi-Fi entry renamed to another network with no new password asks for that network's password** (Task 12). The plan's message was "Enter a new password, or keep the saved one." Built: "Enter the password for <ssid>." for a renamed saved entry; the old text stays for the same network. Why: the saved password belongs to the old network, so the old message misleads.
+9. **The reconnect view names the saved access point** (Task 13). Preflight ruling 6 passed `base.ap.ssid`, the access point before the save. Built: `apName` is the access point in the saved config. Why: the device restarts with the saved config, so it broadcasts that name.
+10. **"Save and reconnect?" names the access point the save leaves** (final review 9, D12). The design and the plan named the access point as it is now. Built: the draft's name, else the saved one. Why: the same reason as entry 9; the dialog and the "lost" view now agree.
+11. **Devices in sync: an online device whose config read failed reads "can't check"** (Task 14, final review 10). Task 14 showed it as "offline, can't check". Built: a row of its own, "can't check", with the `wifi-off` icon. Why: the device is online, and the Devices page and its header say so; "offline" was false.
+12. **Sync reads each other device's config once** (Task 14). The plan set no re-read. Built: opening Sync reads each online device whose config is not loaded (a failed read is tried again then); a device that comes online while Sync is open is read then; a loaded config is not read again. Why: saves through Strand update the config from the `PATCH` reply, and changes made outside Strand are out of scope (CLAUDE.md).
+13. **The Power supply field sets `aria-describedby` only while it has an error** (Task 10). The design always sets it (line 3311). Built: the id of the message, only while the message shows. Why: the message is on the page only with an error, so users hear the same thing.
+14. **The Sync group chips carry no `aria-invalid`** (Task 14). The Global Constraints' field rule sets `aria-invalid` on an invalid control. Built: the chip group ties its error with `aria-describedby` only. Why: ARIA 1.2 does not allow `aria-invalid` on a `group`.
+15. **A rebooting device's Save bar says to wait** (final review 8). The plan blocked Save with "The device is offline." whenever the device was not online. Built: "Wait for the device to finish restarting." while it reboots. Why: the header shows "Rebooting…", so "offline" was wrong.
+16. **A save's `pin_required` opens nothing once its form is closed** (final review 1). Decision 3 said a `pin_required` stores the request and opens the PIN dialog. Built: only while that section's form is still open; closing the form also closes a PIN dialog waiting on its save, and leaving the device screen closes any device's PIN dialog. Why: otherwise a PIN entered later sent a draft the user had discarded.
+17. **The PIN dialog gives focus back to the control that opened it** (final review 7). The plan sent focus to the header badge when no save opened the dialog. Built: focus goes to the control that opened it ("Enter PIN" on LED Hardware, or the badge), and to the badge if that control is gone. Why: every other dialog gives focus back to its opener.
+18. **Shown-password state follows the Wi-Fi entry, not its position** (final review 13). The plan did not say. Built: it is keyed by the entry's key. Why: removing an entry made the next one show its password without being asked.
+19. **Preflight rulings.** All 21 preflight findings were adopted as rulings that amend this plan (`.superpowers/sdd/2026-11-28-devices-settings-ui/rulings.md`, local to the working copy, with the findings in `preflight.md`). Those that change what users see: 7 (entry 3), 16 (the Power supply field parses with `parseFloat`, so clearing it keeps the field and shows the error), 17 (open networks disabled for a saved entry), 18 (reasons on buttons disabled offline, without info, or before the PIN is complete). Ruling 6's `apName` was overridden by entry 9.
