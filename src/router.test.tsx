@@ -3,7 +3,7 @@ import "@/lib/reactCompat"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { seeds, type Seed } from "../test/fixtures/seeds"
-import { flush } from "../test/screenHarness"
+import { click, type } from "../test/screenHarness"
 import { bootSeam, seamPath, startSeamFake } from "../test/seamApp"
 
 afterEach(() => {
@@ -12,14 +12,6 @@ afterEach(() => {
 })
 
 describe("seam", () => {
-  const click = async (el: HTMLElement) => {
-    fireEvent.click(el)
-    await flush()
-  }
-  const type = async (el: HTMLElement, value: string) => {
-    fireEvent.change(el, { target: { value } })
-    await flush()
-  }
   /** Waits up to `ms` for `fn` to pass: each step crosses the server and the fake over HTTP. */
   const settle = (fn: () => void, ms = 3000) => waitFor(fn, { timeout: ms })
   const field = (id: string) => document.getElementById(id) as HTMLInputElement

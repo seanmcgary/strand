@@ -1,9 +1,9 @@
 import "@/lib/reactCompat"
-import { act, render } from "@testing-library/react"
+import { act, fireEvent, render } from "@testing-library/react"
 import { vi } from "vitest"
 import { Provider } from "react-redux"
 import { MemoryRouter, Route as RouterRoute, Routes } from "react-router-dom"
-import type { Device, LightsView, WledInfo } from "../shared/apiTypes"
+import type { ApConfig, ConfigPatch, Device, LightsView, WifiEntry, WledConfig, WledInfo } from "../shared/apiTypes"
 import { makeStore, reducers } from "@/store"
 import { routes } from "@/router"
 import { seeds } from "./fixtures/seeds"
@@ -98,6 +98,38 @@ export const flush = () =>
     for (let i = 0; i < 20; i++) await Promise.resolve()
   })
 export const count = (method: string, path: string) => calls.filter((c) => c.method === method && c.path === path).length
+
+/** Clicks `el`, then lets what the click started settle. */
+export async function click(el: HTMLElement) {
+  fireEvent.click(el)
+  await flush()
+}
+/** Sets an input's or a select's value, then lets the change settle. */
+export async function type(el: HTMLElement, value: string) {
+  fireEvent.change(el, { target: { value } })
+  await flush()
+}
+/** Stubs `matchMedia` so every media query matches (`matches = true`): the screen is at least 900 px wide. */
+export const stubWide = (matches = true) => vi.stubGlobal("matchMedia", () => ({ matches, addEventListener: () => {}, removeEventListener: () => {} }))
+
+/** A written password becomes its length, as the device reports it. */
+const withPskl = <T extends { pskl: number; psk?: string }>({ psk, ...rest }: T): Omit<T, "psk"> => ({ ...rest, pskl: psk === undefined ? rest.pskl : psk.length })
+
+/** The device's reply to a PATCH config: `seed`'s config with the patch applied, a written password turned into its length. */
+export function savedConfig(seed: { cfg: WledConfig }, patch: ConfigPatch): Reply {
+  const cfg = seed.cfg
+  const body: WledConfig = {
+    ...cfg,
+    id: { ...cfg.id, ...patch.id },
+    def: { ...cfg.def, ...patch.def },
+    hw: { ...cfg.hw, led: { ...cfg.hw.led, ...patch.hw?.led } },
+    light: { ...cfg.light, ...patch.light },
+    if: { ...cfg.if, sync: { send: { ...cfg.if.sync.send, ...patch.if?.sync?.send }, recv: { ...cfg.if.sync.recv, ...patch.if?.sync?.recv } } },
+    nw: { ins: (patch.nw?.ins ?? cfg.nw.ins).map((e) => withPskl<WifiEntry>(e)) },
+    ap: withPskl<ApConfig>({ ...cfg.ap, ...patch.ap }),
+  }
+  return { status: 200, body }
+}
 
 /** Renders the app's routes at `path` in a fresh store, then lets the first requests settle. Returns the store. */
 // A plain MemoryRouter: a data router's navigations build a `Request` that rejects jsdom's AbortSignal.

@@ -3,7 +3,7 @@ import "@/lib/reactCompat"
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { SECTIONS } from "@/settings/sections"
-import { backyard, count, flush, hold, renderAt, setDevices, setRoutes, stubServer } from "../../../test/screenHarness"
+import { backyard, count, flush, hold, renderAt, setDevices, setRoutes, stubServer, stubWide } from "../../../test/screenHarness"
 
 beforeEach(() => stubServer())
 afterEach(() => {
@@ -12,7 +12,6 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-const wide = () => vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
 const sections = () => within(screen.getByRole("navigation", { name: "Settings sections" }))
 const CONFIG = "/api/devices/d1/config"
 
@@ -44,7 +43,7 @@ it("shows the list alone on a phone, and a section with a back link", async () =
 
 // Fails if the wide layout drops the list or does not open the Device section when no section is in the path.
 it("shows the list and the Device section side by side when wide", async () => {
-  wide()
+  stubWide()
   await renderAt("/devices/d1/settings")
   expect(sections().getByRole("link", { name: /^Device/ }).getAttribute("aria-current")).toBe("page")
   expect(sections().getByRole("link", { name: /^Sync/ }).getAttribute("aria-current")).toBeNull()
@@ -89,7 +88,7 @@ it("disables every section but Device and Advanced while offline", async () => {
 
 // Fails if opening or changing a section does not read the config again.
 it("loads the config when a section opens", async () => {
-  wide()
+  stubWide()
   await renderAt("/devices/d1/settings/device")
   expect(count("GET", CONFIG)).toBe(1)
   fireEvent.click(sections().getByRole("link", { name: /^Sync/ }))
@@ -150,7 +149,7 @@ async function editName(path: string) {
 
 // Fails if an in-app link leaves a section with unsaved changes without asking, or Keep editing does not keep the path and the draft.
 it("asks before a link leaves unsaved changes", async () => {
-  wide()
+  stubWide()
   await editName("/devices/d1/settings/device")
   fireEvent.click(screen.getByRole("link", { name: "Devices" }))
   await flush()
@@ -169,7 +168,7 @@ it("asks before a link leaves unsaved changes", async () => {
 
 // Fails if the guard asks before a link to a path that shows the same form, whose draft survives the move.
 it("does not ask before a link that keeps the form", async () => {
-  wide()
+  stubWide()
   await editName("/devices/d1/settings")
   fireEvent.click(sections().getByRole("link", { name: /^Device/ }))
   await flush()
@@ -180,7 +179,7 @@ it("does not ask before a link that keeps the form", async () => {
 
 // Fails if a tab key or tab click leaves unsaved changes without asking, focus is lost, or Discard does not go where the user was going.
 it("asks before a tab leaves unsaved changes", async () => {
-  wide()
+  stubWide()
   await editName("/devices/d1/settings/device")
   const settingsTab = screen.getByRole("tab", { name: "Settings" })
   settingsTab.focus()

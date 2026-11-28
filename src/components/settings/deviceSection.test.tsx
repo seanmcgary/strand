@@ -4,7 +4,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import type { ConfigPatch } from "../../../shared/apiTypes"
 import { seeds } from "../../../test/fixtures/seeds"
-import { backyard, calls, count, flush, hold, renderAt, setDevices, setRoutes, stubServer, type Reply } from "../../../test/screenHarness"
+import { backyard, calls, count, flush, hold, renderAt, savedConfig, setDevices, setRoutes, stubServer, stubWide } from "../../../test/screenHarness"
 
 const CONFIG = "/api/devices/d1/config"
 const DEVICE = "/api/devices/d1"
@@ -12,15 +12,9 @@ const PATH = "/devices/d1/settings/device"
 const REMOVE_TEXT =
   "Nothing on the device changes. Its lights, settings and presets stay as they are, and other apps can still control it. You can add it back any time from Add device. Its scenes and looks in Strand are deleted."
 
-/** The device's reply to a PATCH config: its config with the patch applied. */
-const saved = (patch: ConfigPatch): Reply => {
-  const cfg = seeds.backyard.cfg
-  return { status: 200, body: { ...cfg, id: { ...cfg.id, ...patch.id }, def: { ...cfg.def, ...patch.def } } }
-}
-
 beforeEach(() => {
   stubServer((method, path, body) => {
-    if (method === "PATCH" && path === CONFIG) return saved(body as ConfigPatch)
+    if (method === "PATCH" && path === CONFIG) return savedConfig(seeds.backyard, body as ConfigPatch)
     if (method === "DELETE" && path === DEVICE) return { status: 204 }
     return undefined
   })
@@ -166,7 +160,7 @@ it("removes an offline device on a phone", async () => {
 
 // Fails if the wide Device pane of an offline device has no Remove beside the offline card, or Remove does not work while offline.
 it("removes an offline device on a wide screen", async () => {
-  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
+  stubWide()
   setDevices([{ ...backyard, online: false }])
   await renderAt(PATH)
   expect(screen.getByRole("navigation", { name: "Settings sections" })).toBeTruthy()

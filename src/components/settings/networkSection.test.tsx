@@ -4,7 +4,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 import { seeds } from "../../../test/fixtures/seeds"
 import { stubResizeObserver } from "../../../test/renderTab"
-import { flush, hold, renderAt, setRoutes, stubServer, type Route } from "../../../test/screenHarness"
+import { click, flush, hold, renderAt, setRoutes, stubServer, type, type Route } from "../../../test/screenHarness"
 
 const PATH = "/devices/d1/settings/network"
 const SCAN = "/api/devices/d1/networks/scan"
@@ -22,14 +22,6 @@ afterEach(() => {
 
 /** The bordered box of one Wi-Fi entry, by its label ("Network" or "Network <n>"). */
 const entry = (label: string) => screen.getByRole("group", { name: label })
-const type = async (el: HTMLElement, value: string) => {
-  fireEvent.change(el, { target: { value } })
-  await flush()
-}
-const click = async (el: HTMLElement) => {
-  fireEvent.click(el)
-  await flush()
-}
 const field = (id: string) => document.getElementById(id) as HTMLInputElement
 const alertFor = (id: string) => document.getElementById(`${id}-msg`)?.textContent ?? null
 

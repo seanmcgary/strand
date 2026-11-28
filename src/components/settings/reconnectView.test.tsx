@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import "@/lib/reactCompat"
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
+import { act, cleanup, screen, within } from "@testing-library/react"
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
-import type { ConfigPatch, WledConfig } from "../../../shared/apiTypes"
+import type { ConfigPatch } from "../../../shared/apiTypes"
 import { seeds } from "../../../test/fixtures/seeds"
 import { stubResizeObserver } from "../../../test/renderTab"
-import { calls, count, flush, hold, info, renderAt, stubServer, type Reply } from "../../../test/screenHarness"
+import { calls, click, count, flush, hold, info, renderAt, savedConfig, stubServer, type, type Reply } from "../../../test/screenHarness"
 import { startReconnect } from "@/store/slices/settings"
 
 const PATH = "/devices/d1/settings/network"
@@ -13,13 +13,6 @@ const CONFIG = "/api/devices/d1/config"
 const INFO = "/api/devices/d1/info"
 const REBOOT = "/api/devices/d1/reboot"
 const PENDING = "/api/devices/d1/pending-reboot"
-
-/** The device's reply to a PATCH config: its config with the network patch applied. A new password becomes its length. */
-const saved = (patch: ConfigPatch): Reply => {
-  const cfg = seeds.backyard.cfg as WledConfig
-  const ins = (patch.nw?.ins ?? cfg.nw.ins).map(({ psk, ...e }) => ({ ...e, pskl: psk === undefined ? e.pskl : psk.length }))
-  return { status: 200, body: { ...cfg, id: { ...cfg.id, ...patch.id }, nw: { ins }, ap: { ...cfg.ap, ...patch.ap } } }
-}
 
 /** What `GET info` answers once the PATCH is in: each call takes the next reply, and the last one repeats. */
 let afterSave: Reply[] = []
@@ -33,7 +26,7 @@ beforeEach(() => {
   stubServer((method, path, body) => {
     if (method === "PATCH" && path === CONFIG) {
       patched = true
-      return saved(body as ConfigPatch)
+      return savedConfig(seeds.backyard, body as ConfigPatch)
     }
     if (method === "GET" && path === INFO && patched) return afterSave.length > 1 ? afterSave.shift() : afterSave[0]
     return undefined
@@ -46,14 +39,6 @@ afterEach(() => {
 })
 
 const field = (id: string) => document.getElementById(id) as HTMLInputElement
-const type = async (el: HTMLElement, value: string) => {
-  fireEvent.change(el, { target: { value } })
-  await flush()
-}
-const click = async (el: HTMLElement) => {
-  fireEvent.click(el)
-  await flush()
-}
 const wait = (ms: number) =>
   act(async () => {
     await vi.advanceTimersByTimeAsync(ms)
@@ -101,7 +86,7 @@ it("saves a hostname change for later", async () => {
   stubServer((method, path, body) => {
     if (method === "PATCH" && path === CONFIG) {
       patched = true
-      return saved(body as ConfigPatch)
+      return savedConfig(seeds.backyard, body as ConfigPatch)
     }
     if (method === "GET" && path === PENDING && patched) return { status: 200, body: ["hostname"] }
     return undefined

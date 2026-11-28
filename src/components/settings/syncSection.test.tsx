@@ -1,22 +1,15 @@
 // @vitest-environment jsdom
 import "@/lib/reactCompat"
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
+import { act, cleanup, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import type { ConfigPatch, Device, WledConfig } from "../../../shared/apiTypes"
+import type { ConfigPatch, Device } from "../../../shared/apiTypes"
 import { seeds } from "../../../test/fixtures/seeds"
-import { backyard, calls, count, flush, renderAt, setDevices, stubServer, type Reply } from "../../../test/screenHarness"
+import { backyard, calls, click, count, flush, renderAt, savedConfig, setDevices, stubServer } from "../../../test/screenHarness"
 
 const PATH = "/devices/d1/settings/sync"
 const CONFIG = "/api/devices/d1/config"
 const frontRoof: Device = { ...backyard, id: "d2", name: "Front Roof", host: "wled-front-roof.local", mac: "aabbccddee02" }
 const deskLamp: Device = { ...backyard, id: "d3", name: "Desk Lamp", host: "wled-desk-lamp.local", mac: "aabbccddee03", online: false }
-
-/** The device's reply to a PATCH config: Backyard's config with the sync patch applied. */
-const saved = (patch: ConfigPatch): Reply => {
-  const cfg = seeds.backyard.cfg
-  const sync = patch.if!.sync!
-  return { status: 200, body: { ...cfg, if: { sync: { send: { ...cfg.if.sync.send, ...sync.send }, recv: { ...cfg.if.sync.recv, ...sync.recv } } } } as WledConfig }
-}
 
 /** Front Roof's config read fails while this is set. */
 let frontRoofFails = false
@@ -24,7 +17,7 @@ let frontRoofFails = false
 beforeEach(() => {
   frontRoofFails = false
   stubServer((method, path, body) => {
-    if (method === "PATCH" && path === CONFIG) return saved(body as ConfigPatch)
+    if (method === "PATCH" && path === CONFIG) return savedConfig(seeds.backyard, body as ConfigPatch)
     if (method === "GET" && path === "/api/devices/d2/config") {
       return frontRoofFails ? { status: 502, body: { error: "bad_response", message: "Front Roof sent a reply Strand can't read." } } : { status: 200, body: seeds.frontRoof.cfg }
     }
@@ -40,10 +33,6 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const click = async (el: HTMLElement) => {
-  fireEvent.click(el)
-  await flush()
-}
 const chips = (label: string) => screen.getByRole("group", { name: label })
 const preview = () => screen.getByRole("heading", { level: 3, name: "Devices in sync" }).closest("section")!
 const saveButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "Save" })

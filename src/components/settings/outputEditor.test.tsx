@@ -7,9 +7,8 @@ import { ESP32_CAPS } from "../../../test/fixtures/ledCaps"
 import { seeds } from "../../../test/fixtures/seeds"
 import { LED_CAPS, LED_CONFIG, LED_PATH, ledRoutes } from "../../../test/ledRoutes"
 import { stubResizeObserver } from "../../../test/renderTab"
-import { calls, count, flush, renderAt, setRoutes, stubServer } from "../../../test/screenHarness"
+import { calls, click, count, flush, renderAt, setRoutes, stubServer, stubWide, type } from "../../../test/screenHarness"
 
-const wide = () => vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
 /** Backyard with other LED limits. */
 const withLimits = (limits: Partial<Capabilities["limits"]>) =>
   setRoutes(ledRoutes((method, path) => (method === "GET" && path === LED_CAPS ? { status: 200, body: { ...ESP32_CAPS, limits: { ...ESP32_CAPS.limits, ...limits } } } : undefined)))
@@ -17,7 +16,7 @@ const withLimits = (limits: Partial<Capabilities["limits"]>) =>
 beforeAll(stubResizeObserver)
 beforeEach(() => {
   stubServer(ledRoutes())
-  wide()
+  stubWide()
 })
 afterEach(() => {
   cleanup()
@@ -28,14 +27,8 @@ afterEach(() => {
 const outputs = () => within(screen.getByRole("list", { name: "Outputs" })).getAllByRole("listitem")
 /** Output `n`'s header button. */
 const header = (n: number) => within(outputs()[n - 1]!).getAllByRole("button")[0]!
-const click = async (el: HTMLElement) => {
-  fireEvent.click(el)
-  await flush()
-}
-const type = async (label: string, value: string) => {
-  fireEvent.change(screen.getByLabelText(label), { target: { value } })
-  await flush()
-}
+/** Sets the value of the field labelled `label`. */
+const typeIn = (label: string, value: string) => type(screen.getByLabelText(label), value)
 const patches = () => calls.filter((c) => c.method === "PATCH").map((c) => c.body as ConfigPatch)
 const optionsOf = (label: string) =>
   within(screen.getByLabelText(label)).getAllByRole<HTMLOptionElement>("option").map((o) => ({ label: o.textContent, disabled: o.disabled }))
@@ -47,7 +40,7 @@ it("changes the LED count and confirms the diff", async () => {
   await click(header(1))
   expect(header(1).getAttribute("aria-expanded")).toBe("true")
   expect(screen.getByText("300 of 16,384 LEDs on this device")).toBeTruthy()
-  await type("LED count", "100")
+  await typeIn("LED count", "100")
   expect(within(header(2)).getByText("LEDs 100–249")).toBeTruthy()
   await click(screen.getByRole("button", { name: "Save" }))
   const dialog = screen.getByRole("dialog", { name: "Save LED hardware?" })
@@ -75,19 +68,19 @@ it("changes the LED count and confirms the diff", async () => {
 it("checks the output fields", async () => {
   await renderAt(LED_PATH)
   await click(header(1))
-  await type("LED count", "")
+  await typeIn("LED count", "")
   const len = screen.getByLabelText("LED count")
   expect(screen.getByText("Enter how many LEDs are on this output.").id).toBe("out0-len-msg")
   expect(len.getAttribute("aria-invalid")).toBe("true")
   expect(len.getAttribute("aria-describedby")).toContain("out0-len-msg")
-  await type("LED count", "2049")
+  await typeIn("LED count", "2049")
   expect(screen.getByText("One output can drive up to 2,048 LEDs.")).toBeTruthy()
   expect(within(header(1)).getByText("Needs attention")).toBeTruthy()
   await click(within(outputs()[0]!).getByRole("button", { name: "Advanced" }))
-  await type("Skip first LEDs", "300")
+  await typeIn("Skip first LEDs", "300")
   expect(screen.getByText("Enter 0 to 255.")).toBeTruthy()
   await click(screen.getByRole("switch", { name: "Custom start" }))
-  await type("Start LED", "-1")
+  await typeIn("Start LED", "-1")
   expect(screen.getByText("Enter a whole number, 0 or more.")).toBeTruthy()
   expect(screen.getByText("Fix 3 fields to save.")).toBeTruthy()
 })
@@ -101,7 +94,7 @@ it("lists the pins with their owners", async () => {
   expect(opts).toContainEqual({ label: "GPIO 17 · used by Output 2", disabled: true })
   expect(opts).toContainEqual({ label: "GPIO 2 · strapping pin ⚠", disabled: false })
   expect(screen.queryByText("Strapping pin")).toBeNull()
-  await type("Data pin", "2")
+  await typeIn("Data pin", "2")
   const chip = screen.getByText("Strapping pin").closest<HTMLElement>("[tabindex]")!
   expect(document.getElementById(chip.getAttribute("aria-describedby")!)?.textContent).toBe("May stop the board from booting if the strip pulls this pin.")
   expect(within(header(1)).getByText("GPIO 2")).toBeTruthy()
@@ -111,7 +104,7 @@ it("lists the pins with their owners", async () => {
 it("switches to a PWM type with free pins", async () => {
   await renderAt(LED_PATH)
   await click(header(1))
-  await type("LED type", "43")
+  await typeIn("LED type", "43")
   const pins = ["Red", "Green", "Blue"].map((l) => screen.getByLabelText<HTMLSelectElement>(l).value)
   expect(pins.every((p) => p !== "")).toBe(true)
   expect(new Set(pins).size).toBe(3)
@@ -171,7 +164,7 @@ it("keeps the white-channel bits when the color order changes", async () => {
   setRoutes(ledRoutes((method, path) => (method === "GET" && path === LED_CONFIG ? { status: 200, body: swapped } : undefined)))
   await renderAt(LED_PATH)
   await click(header(1))
-  await type("Color order", "1")
+  await typeIn("Color order", "1")
   expect(within(header(1)).getByText("RGB")).toBeTruthy()
   await click(screen.getByRole("button", { name: "Save" }))
   await click(screen.getByRole("button", { name: "Save outputs" }))
@@ -182,12 +175,12 @@ it("keeps the white-channel bits when the color order changes", async () => {
 it("sets a custom power per LED", async () => {
   await renderAt(LED_PATH)
   await click(header(1))
-  await type("Power per LED", "255")
-  await type("Power per LED", "custom")
+  await typeIn("Power per LED", "255")
+  await typeIn("Power per LED", "custom")
   expect(screen.getByLabelText<HTMLInputElement>("Custom milliamps per LED").value).toBe("12")
-  await type("Custom milliamps per LED", "300")
+  await typeIn("Custom milliamps per LED", "300")
   expect(screen.getByText("Enter 1 to 254 mA.")).toBeTruthy()
-  await type("Custom milliamps per LED", "20")
+  await typeIn("Custom milliamps per LED", "20")
   await click(screen.getByRole("button", { name: "Save" }))
   await click(screen.getByRole("button", { name: "Save outputs" }))
   expect(patches()[0]!.hw?.led?.ins?.[0]?.ledma).toBe(20)
@@ -197,7 +190,7 @@ it("sets a custom power per LED", async () => {
 it("closes the open outputs on Discard", async () => {
   await renderAt(LED_PATH)
   await click(header(1))
-  await type("LED count", "100")
+  await typeIn("LED count", "100")
   await click(screen.getByRole("button", { name: "Discard" }))
   expect(screen.queryByLabelText("LED count")).toBeNull()
   expect(header(1).getAttribute("aria-expanded")).toBe("false")
