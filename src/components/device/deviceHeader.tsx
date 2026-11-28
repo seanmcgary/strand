@@ -1,13 +1,11 @@
 import { Link } from "react-router-dom"
 import type { Device } from "../../../shared/apiTypes"
 import { Icon } from "@/components/ui/icon"
+import { BACK_LINK } from "@/components/ui/buttonClass"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
-import { relativeTime } from "@/lib/utils"
+import { cn, relativeTime } from "@/lib/utils"
 import type { DevicePower } from "@/store/slices/devicePage"
-
-const BACK_LINK =
-  "-ml-3 mb-2 inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background [&_svg]:size-4"
 
 /** "Online", or "Offline · last seen …", with a status dot. */
 export function StatusText({ device, now }: { device: Device; now: number }) {
@@ -40,7 +38,7 @@ export function DeviceHeader({ device, power, rebooting, now, onPower }: DeviceH
   const online = device.online && !rebooting
   return (
     <>
-      <Link to="/" className={BACK_LINK}>
+      <Link to="/" className={cn(BACK_LINK, "mb-2")}>
         <Icon name="arrow-left" />
         Devices
       </Link>

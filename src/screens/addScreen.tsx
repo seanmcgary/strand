@@ -9,7 +9,7 @@ import type { Device, DiscoveredDevice } from "../../shared/apiTypes"
 import { AppHeader } from "@/components/appHeader"
 import { ResultCard } from "@/components/devices/resultCard"
 import { Button } from "@/components/ui/button"
-import { buttonClass } from "@/components/ui/buttonClass"
+import { BACK_LINK } from "@/components/ui/buttonClass"
 import { Icon } from "@/components/ui/icon"
 import { Skeleton } from "@/components/ui/skeleton"
 import { CARD, FORM_MESSAGE, INPUT, LABEL } from "@/lib/dialogStyles"
@@ -65,8 +65,6 @@ interface HandlerProps {
 type BaseProps = StateProps & ActionProps & LocalProps & RouterProps
 type Props = BaseProps & HandlerProps
 
-const BACK_LINK = buttonClass({ variant: "ghost", size: "sm", className: "-ml-3 self-start text-muted-foreground" })
-
 function ScanSkeletons() {
   return (
     <div className="flex flex-col gap-2" aria-busy="true">
@@ -120,7 +118,7 @@ export function AddScreenView(props: Props) {
       <AppHeader toasts={props.toasts} />
       <main className={page("pt-4", "max-w-3xl flex flex-col gap-8")}>
         <div className="flex flex-col gap-3">
-          <Link to="/" className={BACK_LINK}>
+          <Link to="/" className={cn(BACK_LINK, "self-start")}>
             <Icon name="arrow-left" />
             Devices
           </Link>

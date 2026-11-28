@@ -27,3 +27,6 @@ export const SIZES = {
 export function buttonClass({ variant = "default", size = "default", className }: { variant?: keyof typeof VARIANTS; size?: keyof typeof SIZES; className?: string } = {}) {
   return cn(BASE, VARIANTS[variant], SIZES[size], className)
 }
+
+/** The "back" link at the top of a page: a small ghost button pulled left into the gutter. */
+export const BACK_LINK = buttonClass({ variant: "ghost", size: "sm", className: "-ml-3 text-muted-foreground" })

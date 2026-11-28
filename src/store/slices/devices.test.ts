@@ -24,7 +24,7 @@ describe("devicesSlice", () => {
 
     await store.dispatch(fetchDevices())
 
-    expect(store.getState().devices).toMatchObject({ list: [device], status: "ok", error: null })
+    expect(store.getState().devices).toEqual({ list: [device], status: "ok", error: null, discovery: { status: "idle", list: [], error: null, requestId: null } })
   })
 
   // Fails if a rejected fetchDevices drops the server's error.
@@ -34,23 +34,28 @@ describe("devicesSlice", () => {
 
     await store.dispatch(fetchDevices())
 
-    expect(store.getState().devices).toMatchObject({
+    expect(store.getState().devices).toEqual({
       list: [],
       status: "error",
       error: { status: 504, code: "device_offline", message: "m" },
+      discovery: { status: "idle", list: [], error: null, requestId: null },
     })
   })
 
-  // Fails if a new scan keeps the previous scan's devices on screen.
-  it("clears the old list when a scan starts", async () => {
+  // Fails if a scan that was started earlier but answers after a newer scan started replaces the newer scan's state.
+  it("ignores the answer of a scan that is no longer the latest", async () => {
     const found = { mac: "aa", name: "Garage", ip: "10.0.0.3", host: "garage.local", ver: "0.15.0", ledCount: 1, arch: "esp32", alreadyAdded: false }
-    vi.spyOn(api, "discover").mockResolvedValueOnce([found]).mockReturnValueOnce(new Promise(() => {}))
+    let answerFirst!: (list: unknown[]) => void
+    vi.spyOn(api, "discover")
+    .mockReturnValueOnce(new Promise((r) => (answerFirst = r)) as never)
+    .mockReturnValueOnce(new Promise(() => {}))
     const store = makeStore({ devices: devicesSlice.reducer })
 
-    await store.dispatch(discover())
-    expect(store.getState().devices.discovery.list).toEqual([found])
+    const first = store.dispatch(discover())
     store.dispatch(discover())
+    answerFirst([found])
+    await first
 
-    expect(store.getState().devices.discovery).toEqual({ status: "loading", list: [], error: null })
+    expect(store.getState().devices.discovery).toMatchObject({ status: "loading", list: [] })
   })
 })

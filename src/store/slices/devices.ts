@@ -8,10 +8,16 @@ export interface DevicesState {
   status: "idle" | "loading" | "ok" | "error"
   error: ThunkError | null
   /** The last scan of the network, for the Add device page. */
-  discovery: { status: "idle" | "loading" | "ok" | "error"; list: DiscoveredDevice[]; error: ThunkError | null }
+  discovery: {
+    status: "idle" | "loading" | "ok" | "error"
+    list: DiscoveredDevice[]
+    error: ThunkError | null
+    /** The scan that was started last; the answer of an older scan is ignored. */
+    requestId: string | null
+  }
 }
 
-const initialState: DevicesState = { list: [], status: "idle", error: null, discovery: { status: "idle", list: [], error: null } }
+const initialState: DevicesState = { list: [], status: "idle", error: null, discovery: { status: "idle", list: [], error: null, requestId: null } }
 
 export const fetchDevices = createApiThunk<void, Device[]>("devices/fetch", () => api.listDevices())
 
@@ -40,14 +46,16 @@ export const devicesSlice = createSlice({
       state.status = "error"
       state.error = action.payload ?? null
     })
-    .addCase(discover.pending, (state) => {
-      state.discovery = { status: "loading", list: [], error: null }
+    .addCase(discover.pending, (state, action) => {
+      state.discovery = { status: "loading", list: [], error: null, requestId: action.meta.requestId }
     })
     .addCase(discover.fulfilled, (state, action) => {
-      state.discovery = { status: "ok", list: action.payload, error: null }
+      if (action.meta.requestId !== state.discovery.requestId) return
+      state.discovery = { ...state.discovery, status: "ok", list: action.payload, error: null }
     })
     .addCase(discover.rejected, (state, action) => {
-      state.discovery = { status: "error", list: [], error: action.payload ?? null }
+      if (action.meta.requestId !== state.discovery.requestId) return
+      state.discovery = { ...state.discovery, status: "error", list: [], error: action.payload ?? null }
     })
   },
 })
