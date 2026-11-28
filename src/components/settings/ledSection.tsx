@@ -369,7 +369,7 @@ function LedSectionView(props: Props) {
  * brightness factor. A save that changes the outputs asks first, because it
  * re-creates them on the device.
  */
-export const LedSection = compose<Props, LedSectionProps>(
+const LedSection = compose<Props, LedSectionProps>(
   withState("amps", "setAmps", (p: LedSectionProps) => ampsText(p.draft.maxpwr)),
   withState("lastLimit", "setLastLimit", (p: LedSectionProps) => p.base.maxpwr),
   withState("advancedOpen", "setAdvancedOpen", false),
@@ -483,7 +483,7 @@ export function LedHardware({ device, online, caps, pins, onUnlock, onRetry, ...
 }
 
 /** The capabilities read needs the settings PIN, as WLED gates it. */
-export function LedLockedCard({ name, onUnlock }: { name: string; onUnlock: () => void }) {
+function LedLockedCard({ name, onUnlock }: { name: string; onUnlock: () => void }) {
   return (
     <div className={cn(CARD, PANEL_CENTER, "py-12")}>
       <Icon name="lock" className="size-5 text-muted-foreground" />

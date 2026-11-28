@@ -62,7 +62,7 @@ export function staticGuess(currentIp: string): Pick<NetEntryDraft, "ip" | "gw" 
   return { ip: g ? ipToString(g) : "", gw: g ? `${g[0]}.${g[1]}.${g[2]}.1` : "", sn: "255.255.255.0" }
 }
 
-export function netEntry(n: NetEntryDraft): WifiEntry {
+function netEntry(n: NetEntryDraft): WifiEntry {
   const st = n.mode === "static"
   return {
     ssid: n.ssid.trim(),

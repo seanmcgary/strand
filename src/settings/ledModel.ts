@@ -82,7 +82,7 @@ export function toLedDraft(cfg: WledConfig): LedDraft {
   return { outs, maxpwr: cfg.hw.led.maxpwr, scaleBri: cfg.light["scale-bri"] }
 }
 
-export function fromLedDraft(d: LedDraft): { maxpwr: number; ins: LedOutput[] } {
+function fromLedDraft(d: LedDraft): { maxpwr: number; ins: LedOutput[] } {
   return {
     maxpwr: d.maxpwr,
     ins: d.outs.map(({ key: _k, customStart: _c, ledmaCustom: _m, ...o }) => o),
@@ -141,7 +141,7 @@ export function firstFreePin(pins: PinInfo[], caps: Capabilities, outs: OutputDr
   return (usable.find((p) => !(p.c & 24)) ?? usable[0])?.p ?? -1
 }
 
-export const typeName = (types: LedType[], i: number): string => typeIn(types, i)?.n ?? `Type ${i}`
+const typeName = (types: LedType[], i: number): string => typeIn(types, i)?.n ?? `Type ${i}`
 
 function describeOutput(o: OutputDraft, types: LedType[]): string {
   const t = typeIn(types, o.type)

@@ -161,7 +161,7 @@ const ROW_ICONS: Record<Exclude<SyncRow["kind"], "checking">, IconName> = {
 }
 
 /** Who mirrors whom, from every other device's groups and this one's draft (so it shows unsaved changes). */
-export function SyncPreview({ name, draft, others }: { name: string; draft: SyncDraft; others: SyncPeer[] }) {
+function SyncPreview({ name, draft, others }: { name: string; draft: SyncDraft; others: SyncPeer[] }) {
   const rows = syncRows(name, draft, others)
   return (
     <SettingsCard title="Devices in sync" description="Other devices in Strand that share a group with this one, including unsaved changes.">
