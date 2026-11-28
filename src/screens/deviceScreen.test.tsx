@@ -264,9 +264,12 @@ describe("seam", () => {
     await click(await screen.findByRole("button", { name: "Fill range" }))
     await settle(() => expect(segs().find((s) => s.n === "Range 2 paint")?.frz).toBe(true))
     const id = segs().findIndex((s) => s.n === "Range 2 paint")
-    const px = fake.pixels(id)
-    expect(px.length).toBeGreaterThan(0)
-    expect(new Set(px.map((c) => c?.toUpperCase().replace("#", "")))).toEqual(new Set(["FF8800"]))
+    // The pixels go in a write after the one that freezes the segment, so a slow run can see the old color first.
+    await settle(() => {
+      const px = fake.pixels(id)
+      expect(px.length).toBeGreaterThan(0)
+      expect(new Set(px.map((c) => c?.toUpperCase().replace("#", "")))).toEqual(new Set(["FF8800"]))
+    })
 
     fake.setMode("timeout")
     const handle = screen.getByRole("slider", { name: /^Boundary between/ })
