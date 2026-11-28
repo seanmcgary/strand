@@ -20,15 +20,19 @@ const CONFIG = "/api/devices/d1/config"
 it("shows the list alone on a phone, and a section with a back link", async () => {
   await renderAt("/devices/d1/settings")
   const rows = sections().getAllByRole("listitem")
-  expect(rows.map((r) => r.querySelector(".font-medium")?.textContent)).toEqual(SECTIONS.map((s) => s.title))
-  expect(rows.map((r) => r.querySelector(".line-clamp-2")?.textContent)).toEqual([
+  const summaries = [
     "Backyard · turns on at boot to 50%",
     "2 outputs · 300 LEDs · 5.0 A limit",
     "HomeNet · 192.168.1.42 · wled-backyard.local",
     "Sending to group 1 · receiving from group 1",
     "WLED 0.16.0 · ESP32 · up 4 d 12 h",
     "Open the WLED settings for everything else",
-  ])
+  ]
+  expect(rows).toHaveLength(SECTIONS.length)
+  SECTIONS.forEach((s, i) => {
+    expect(within(rows[i]!).getByText(s.title)).toBeTruthy()
+    expect(within(rows[i]!).getByText(summaries[i]!)).toBeTruthy()
+  })
   expect(screen.queryByRole("heading", { level: 2 })).toBeNull()
   expect(screen.queryByLabelText("Loading")).toBeNull()
   cleanup()
@@ -46,6 +50,23 @@ it("shows the list and the Device section side by side when wide", async () => {
   expect(sections().getByRole("link", { name: /^Device/ }).getAttribute("aria-current")).toBe("page")
   expect(sections().getByRole("link", { name: /^Sync/ }).getAttribute("aria-current")).toBeNull()
   expect(screen.getByLabelText("Loading")).toBeTruthy()
+})
+
+// Fails if the screen does not follow a change of the 900 px media query from phone to wide.
+it("switches to the split view when the window widens", async () => {
+  let onChange: ((e: { matches: boolean }) => void) | undefined
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener: (_: string, fn: (e: { matches: boolean }) => void) => (onChange = fn),
+    removeEventListener: () => {},
+  }))
+  await renderAt("/devices/d1/settings/advanced")
+  expect(screen.queryByRole("navigation", { name: "Settings sections" })).toBeNull()
+  act(() => onChange!({ matches: true }))
+  await flush()
+  expect(sections().getByRole("link", { name: /^Advanced/ }).getAttribute("aria-current")).toBe("page")
+  expect(screen.getByRole("heading", { level: 2, name: "Advanced" })).toBeTruthy()
+  expect(screen.queryByRole("link", { name: "Settings" })).toBeNull()
 })
 
 // Fails if a section id that is not in SECTIONS renders anything but the not-found card.

@@ -42,7 +42,7 @@ export function SettingsView(props: SettingsViewProps) {
   const known = SECTIONS.find((s) => s.id === section)
   if (section && !known) {
     return (
-      <div className={cn(CARD, "flex flex-col items-start gap-2 p-6")}>
+      <div className={cn(CARD, "p-6")}>
         <p className="font-medium">There&apos;s no settings section called &quot;{section}&quot;.</p>
         <Link to={base} className={buttonClass({ variant: "link", size: "inline" })}>
           Back to settings
