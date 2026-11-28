@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@/lib/reactCompat"
-import { cleanup, fireEvent, screen, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import type { ConfigPatch, Device, WledConfig } from "../../../shared/apiTypes"
 import { seeds } from "../../../test/fixtures/seeds"
@@ -18,16 +18,24 @@ const saved = (patch: ConfigPatch): Reply => {
   return { status: 200, body: { ...cfg, if: { sync: { send: { ...cfg.if.sync.send, ...sync.send }, recv: { ...cfg.if.sync.recv, ...sync.recv } } } } as WledConfig }
 }
 
+/** Front Roof's config read fails while this is set. */
+let frontRoofFails = false
+
 beforeEach(() => {
+  frontRoofFails = false
   stubServer((method, path, body) => {
     if (method === "PATCH" && path === CONFIG) return saved(body as ConfigPatch)
-    if (method === "GET" && path === "/api/devices/d2/config") return { status: 200, body: seeds.frontRoof.cfg }
+    if (method === "GET" && path === "/api/devices/d2/config") {
+      return frontRoofFails ? { status: 502, body: { error: "bad_response", message: "Front Roof sent a reply Strand can't read." } } : { status: 200, body: seeds.frontRoof.cfg }
+    }
     if (method === "GET" && path === "/api/devices/d3/config") return { status: 200, body: seeds.deskLamp.cfg }
+    if (method === "GET" && path === "/api/devices/d4/config") return { status: 200, body: seeds.frontRoof.cfg }
     return undefined
   })
   setDevices([backyard, frontRoof, deskLamp])
 })
 afterEach(() => {
+  vi.useRealTimers()
   cleanup()
   vi.unstubAllGlobals()
 })
@@ -39,6 +47,13 @@ const click = async (el: HTMLElement) => {
 const chips = (label: string) => screen.getByRole("group", { name: label })
 const preview = () => screen.getByRole("heading", { level: 3, name: "Devices in sync" }).closest("section")!
 const saveButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "Save" })
+const rows = () => within(preview()).getAllByRole("listitem").map((li) => li.textContent)
+const refreshList = async () => {
+  await act(async () => {
+    vi.advanceTimersByTime(15_000)
+  })
+  await flush()
+}
 const patches = () => calls.filter((c) => c.method === "PATCH" && c.path === CONFIG)
 
 // Fails if the preview reads the wrong side of another device's groups, reads an offline device's config, or reads a loaded one again when Sync opens again.
@@ -52,6 +67,36 @@ it("shows who follows whom", async () => {
   expect(within(preview()).getAllByRole("listitem")).toHaveLength(2)
   expect(count("GET", "/api/devices/d2/config")).toBe(1)
   expect(count("GET", "/api/devices/d3/config")).toBe(0)
+})
+
+// Fails if a device that comes online while Sync is open is not read, or is read again on each list refresh.
+it("reads a device that comes online while Sync is open", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
+  setDevices([backyard, frontRoof, deskLamp, { ...frontRoof, id: "d4", name: "Garage", online: false }])
+  await renderAt(PATH)
+  expect(rows()).toContain("Garage · offline, can't check")
+  setDevices([backyard, frontRoof, deskLamp, { ...frontRoof, id: "d4", name: "Garage" }])
+  await refreshList()
+  await refreshList()
+  expect(count("GET", "/api/devices")).toBe(3)
+  expect(count("GET", "/api/devices/d4/config")).toBe(1)
+  expect(rows()).toContain("Garage · follows Backyard (group 1)")
+  expect(count("GET", "/api/devices/d2/config")).toBe(1)
+})
+
+// Fails if a failed read leaves the row on "checking…", is retried while Sync stays open, or is not retried when Sync opens again.
+it("shows a failed read as can't check, and reads it again on reopen", async () => {
+  frontRoofFails = true
+  await renderAt(PATH)
+  expect(rows()).toEqual(["Front Roof · offline, can't check", "Desk Lamp · offline, can't check"])
+  await click(within(chips("Listen to groups")).getByRole("button", { name: "Group 3" }))
+  expect(count("GET", "/api/devices/d2/config")).toBe(1)
+  frontRoofFails = false
+  await click(screen.getByRole("button", { name: "Discard" }))
+  await click(screen.getByRole("link", { name: "Settings" }))
+  await click(screen.getByRole("link", { name: /^Sync/ }))
+  expect(count("GET", "/api/devices/d2/config")).toBe(2)
+  expect(rows()[0]).toBe("Front Roof · follows Backyard (group 1)")
 })
 
 // Fails if the preview reads this device's saved groups rather than the draft, or shows the empty text beside an offline row.
