@@ -96,6 +96,9 @@ interface LocalProps {
   /** The output the phone sheet edits. */
   sheetKey: string | null
   setSheetKey: (v: string | null) => void
+  /** The output header that takes focus once a removed output is gone. */
+  focusKey: string | null
+  setFocusKey: (v: string | null) => void
 }
 
 interface HandlerProps {
@@ -107,11 +110,14 @@ interface HandlerProps {
   onDiscardClick: () => void
   onToggleOutput: (key: string) => void
   onOutputs: (outs: OutputDraft[]) => void
+  onSheetCloseFocus: (e: Event) => void
   onAddOutput: () => void
   onSkipToggle: (key: string) => void
 }
 
 type Props = LedSectionProps & LocalProps & HandlerProps
+
+const focusHeader = (key: string) => document.querySelector<HTMLElement>(`[data-output-key="${key}"]`)?.focus()
 
 /** Closes every open output, inline and in the sheet, as after a save or Discard. */
 function closeOutputs(p: LocalProps) {
@@ -228,6 +234,7 @@ function LedSectionView(props: Props) {
                     className="flex w-full items-center gap-3 rounded-lg p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                     aria-expanded={open}
                     aria-haspopup={props.wide ? undefined : "dialog"}
+                    data-output-key={o.key}
                     onClick={() => props.onToggleOutput(o.key)}
                   >
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border bg-muted text-sm font-semibold tabular-nums">{i + 1}</span>
@@ -340,7 +347,7 @@ function LedSectionView(props: Props) {
       ) : null}
       <Sheet open={sheetIndex >= 0} onOpenChange={(o) => (o ? undefined : props.setSheetKey(null))}>
         {sheetIndex >= 0 ? (
-          <SheetContent aria-describedby="output-sheet-sub">
+          <SheetContent aria-describedby="output-sheet-sub" onCloseAutoFocus={props.onSheetCloseFocus}>
             <SheetHeader>
               <SheetTitle className="text-base">Output {sheetIndex + 1}</SheetTitle>
               <SheetDescription id="output-sheet-sub">Changes apply when you save the section.</SheetDescription>
@@ -377,6 +384,7 @@ export const LedSection = compose<Props, LedSectionProps>(
   withState("open", "setOpen", {}),
   withState("skipOpen", "setSkipOpen", {}),
   withState("sheetKey", "setSheetKey", null),
+  withState("focusKey", "setFocusKey", null),
   withHandlers<LedSectionProps & LocalProps, HandlerProps>({
     // Off keeps the limit to come back to; on uses it, else the recommended supply, else 5 A.
     onLimiter: (p) => (on: boolean) => {
@@ -418,7 +426,20 @@ export const LedSection = compose<Props, LedSectionProps>(
       if (p.wide) p.setOpen({ ...p.open, [key]: !p.open[key] })
       else p.setSheetKey(key)
     },
-    onOutputs: (p) => (outs: OutputDraft[]) => p.onChange({ ...p.draft, outs }),
+    // Removing an output moves focus to the next output's header, or the previous one when the last goes.
+    onOutputs: (p) => (outs: OutputDraft[]) => {
+      const gone = p.draft.outs.findIndex((o) => !outs.some((x) => x.key === o.key))
+      if (gone >= 0 && outs.length) p.setFocusKey(outs[Math.min(gone, outs.length - 1)]!.key)
+      p.onChange({ ...p.draft, outs })
+    },
+    // The sheet closes because its output was removed: focus goes to a neighbour, not the removed header.
+    onSheetCloseFocus: (p) => (e: Event) => {
+      if (!p.focusKey) return
+      e.preventDefault()
+      focusHeader(p.focusKey)
+      p.setFocusKey(null)
+      p.setSheetKey(null)
+    },
     onAddOutput: (p) => () => {
       const key = `n${Date.now()}`
       p.onChange({ ...p.draft, outs: autoStarts([...p.draft.outs, newOutput(p.draft, p.pins, p.caps, key)]) })
@@ -442,6 +463,11 @@ export const LedSection = compose<Props, LedSectionProps>(
     },
     // A save gives the form a new base: the field shows the saved limit as the device has it, and the outputs close.
     componentDidUpdate(prev) {
+      // Inline, the removed output's header is gone now. The sheet moves focus when it closes.
+      if (this.props.focusKey && this.props.sheetKey === null) {
+        focusHeader(this.props.focusKey)
+        this.props.setFocusKey(null)
+      }
       if (prev.base === this.props.base) return
       this.props.setAmps(ampsText(this.props.base.maxpwr))
       closeOutputs(this.props)

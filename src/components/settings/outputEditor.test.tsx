@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@/lib/reactCompat"
-import { cleanup, fireEvent, screen, within } from "@testing-library/react"
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 import type { Capabilities, ConfigPatch, WledConfig } from "../../../shared/apiTypes"
 import { ESP32_CAPS } from "../../../test/fixtures/ledCaps"
@@ -8,7 +8,6 @@ import { seeds } from "../../../test/fixtures/seeds"
 import { LED_CAPS, LED_CONFIG, LED_PATH, ledRoutes } from "../../../test/ledRoutes"
 import { stubResizeObserver } from "../../../test/renderTab"
 import { calls, count, flush, renderAt, setRoutes, stubServer } from "../../../test/screenHarness"
-import { BOOT_WARNING } from "@/settings/ledModel"
 
 const wide = () => vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
 /** Backyard with other LED limits. */
@@ -104,7 +103,7 @@ it("lists the pins with their owners", async () => {
   expect(screen.queryByText("Strapping pin")).toBeNull()
   await type("Data pin", "2")
   const chip = screen.getByText("Strapping pin").closest<HTMLElement>("[tabindex]")!
-  expect(document.getElementById(chip.getAttribute("aria-describedby")!)?.textContent).toBe(BOOT_WARNING)
+  expect(document.getElementById(chip.getAttribute("aria-describedby")!)?.textContent).toBe("May stop the board from booting if the strip pulls this pin.")
   expect(within(header(1)).getByText("GPIO 2")).toBeTruthy()
 })
 
@@ -228,4 +227,27 @@ it("closes the sheet when its output is removed", async () => {
   await click(within(screen.getByRole("dialog", { name: "Output 2" })).getByRole("button", { name: "Remove output" }))
   expect(screen.queryByRole("dialog")).toBeNull()
   expect(outputs()).toHaveLength(1)
+})
+
+// Fails if Remove output drops focus to the page instead of the next output's header, or the previous one when the last output goes.
+it("moves focus to a neighbouring output after Remove output", async () => {
+  await renderAt(LED_PATH)
+  await click(screen.getByRole("button", { name: "Add output" }))
+  await click(header(1))
+  await click(within(outputs()[0]!).getByRole("button", { name: "Remove output" }))
+  expect(within(header(1)).getByText("GPIO 17")).toBeTruthy()
+  expect(document.activeElement).toBe(header(1))
+  await click(within(outputs()[1]!).getByRole("button", { name: "Remove output" }))
+  expect(outputs()).toHaveLength(1)
+  expect(document.activeElement).toBe(header(1))
+})
+
+// Fails if the phone sheet, closed by Remove output, returns focus to the removed header instead of a neighbouring one.
+it("returns focus to a neighbouring header when the sheet's output is removed", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
+  await renderAt(LED_PATH)
+  header(2).focus()
+  await click(header(2))
+  await click(within(screen.getByRole("dialog", { name: "Output 2" })).getByRole("button", { name: "Remove output" }))
+  await waitFor(() => expect(document.activeElement).toBe(header(1)))
 })
