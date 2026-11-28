@@ -162,3 +162,18 @@ it("ends in the error toast when the save asks for the PIN again", async () => {
   expect(screen.getByText("Front Roof's settings are locked. Your changes are still here.")).toBeTruthy()
   expect(screen.getByLabelText<HTMLInputElement>("Device name").value).toBe("Eaves")
 })
+
+// Fails if a save's pin_required that arrives after the user discarded its draft and left the section still opens the PIN dialog.
+it("drops a save's PIN prompt when the draft was discarded while the save was in flight", async () => {
+  setRoutes((method, path) => (method === "PATCH" && path === CONFIG ? LOCKED : undefined))
+  const release = hold(`PATCH ${CONFIG}`)
+  await saveLocked()
+  fireEvent.click(screen.getByRole("tab", { name: "Lights" }))
+  await flush()
+  fireEvent.click(screen.getByRole("button", { name: "Discard changes" }))
+  await flush()
+  release()
+  await flush()
+  expect(screen.queryByRole("dialog", { name: "Enter the settings PIN" })).toBeNull()
+  expect(count("PATCH", CONFIG)).toBe(1)
+})

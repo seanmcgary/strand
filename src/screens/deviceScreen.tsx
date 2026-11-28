@@ -853,8 +853,9 @@ export default compose<Props, Record<string, never>>(
       this.stopWide = () => mq.removeEventListener("change", on)
     },
     componentWillUnmount() {
-      // A dialog left open would come back, with its save still "Saving…", the next time the device opens.
-      if (this.props.pin) this.props.cancelPin()
+      // A dialog left open would come back, with its save still "Saving…", the next time its device opens.
+      // `pin` is only this device's: a PIN dialog for any device closes.
+      this.props.cancelPin()
       // A form left open would bring back its old draft the next time the section opens.
       if (this.props.form) this.props.formClosed()
       clearInterval(this.timer)
@@ -862,7 +863,7 @@ export default compose<Props, Record<string, never>>(
     },
     componentDidUpdate(prev) {
       if (prev.device !== this.props.device) this.props.setNow(Date.now())
-      if (prev.pin && prev.id !== this.props.id) this.props.cancelPin()
+      if (prev.id !== this.props.id) this.props.cancelPin()
       // Narrowed to a phone on `/settings`: the section beside the list would be hidden behind it.
       // Unsaved changes stay on screen at the section's own path; a clean form closes.
       const form = this.props.form

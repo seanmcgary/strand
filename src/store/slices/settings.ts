@@ -129,7 +129,10 @@ export const settingsSlice = createSlice({
     formDiscarded(state) {
       if (state.form) state.form.draft = state.form.base
     },
+    /** Closes the form, and the PIN dialog of a save from it: that save is not sent. */
     formClosed(state) {
+      const pending = state.pin?.pending
+      if (state.form && pending && formKey(pending.deviceId, pending.section) === state.form.key) state.pin = null
       state.form = null
     },
     reconnectDone(state) {
@@ -260,17 +263,22 @@ export const keepWaiting = (): Thunk<void> => (dispatch, getState) => {
 
 /**
  * Sends a section's patch. On `pin_required` it opens the PIN dialog with the
- * request kept as `pending`, and `submitPin` runs it once more after the
+ * request kept as `pending`, unless the section's form has closed since, and `submitPin` runs it once more after the
  * unlock. A second `pin_required` (`retried`) ends in the error toast. On
  * success the reply is the device's config, and the open form starts over from it.
  */
 export const saveSection =
   (req: SaveRequest, opts: { retried?: boolean } = {}): Thunk<Promise<WledConfig | null>> =>
-  async (dispatch) => {
+  async (dispatch, getState) => {
     dispatch(savingSet(true))
     const res = await dispatch(sendConfig(req))
     if (sendConfig.rejected.match(res)) {
       if (res.payload?.code === "pin_required" && !opts.retried) {
+        // The user discarded the draft and left while the save was in flight: nothing is left to send.
+        if (getState().settings.form?.key !== formKey(req.deviceId, req.section)) {
+          dispatch(savingSet(false))
+          return null
+        }
         dispatch(pinSet({ deviceId: req.deviceId, pending: req, busy: false, error: null, cooldownUntil: 0 }))
         return null
       }
