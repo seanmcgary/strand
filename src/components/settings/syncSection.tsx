@@ -21,8 +21,8 @@ export interface SyncSectionProps {
   saving: boolean
   /** Saving, or the device is offline: the fields are disabled. */
   disabled: boolean
-  /** The device is offline: Save waits for it. */
-  offline: boolean
+  /** Why Save waits, while the device is offline or rebooting. */
+  blockedReason?: string
   onChange: (draft: SyncDraft) => void
   onSave: () => void
   onDiscard: () => void
@@ -66,7 +66,7 @@ function GroupChips({ which, mask, label, error, onToggle }: { which: "send" | "
   )
 }
 
-function SyncSectionView({ device, draft, others, dirty, saving, disabled, offline, onChange, onSave, onDiscard, adv, setAdv }: SyncSectionProps & Local) {
+function SyncSectionView({ device, draft, others, dirty, saving, disabled, blockedReason, onChange, onSave, onDiscard, adv, setAdv }: SyncSectionProps & Local) {
   const errors = syncErrors(draft)
   const errorCount = Object.values(errors).filter(Boolean).length
   const send = (v: Partial<SyncDraft["send"]>) => onChange({ ...draft, send: { ...draft.send, ...v } })
@@ -141,7 +141,7 @@ function SyncSectionView({ device, draft, others, dirty, saving, disabled, offli
         dirty={dirty}
         saving={saving}
         errorCount={errorCount}
-        blocked={offline ? "The device is offline." : undefined}
+        blocked={blockedReason}
         onSave={onSave}
         onDiscard={onDiscard}
       />

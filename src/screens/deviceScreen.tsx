@@ -15,6 +15,7 @@ import { RebootDialog } from "@/components/device/rebootDialog"
 import { LightsTab } from "@/components/lights/lightsTab"
 import { PresetsTab } from "@/components/presets/presetsTab"
 import { DeviceSection } from "@/components/settings/deviceSection"
+import { OFFLINE_REASON, REBOOTING_REASON } from "@/components/settings/formParts"
 import { LedHardware } from "@/components/settings/ledSection"
 import { NetworkSection } from "@/components/settings/networkSection"
 import { PinDialog } from "@/components/settings/pinDialog"
@@ -304,6 +305,10 @@ type Props = BaseProps & NavProps & HandlerProps
 
 const isOnline = (p: Pick<StateProps, "device" | "entry">) => !!p.device?.online && !p.entry.rebooting
 
+/** Why a section's Save waits: the device is restarting, or can't be reached. */
+const blockedReason = (p: Pick<StateProps, "device" | "entry">) =>
+  p.entry.rebooting ? REBOOTING_REASON : !p.device?.online ? OFFLINE_REASON : undefined
+
 /**
  * Sends the loads that a change of device, of online state, or of tab calls for:
  * the device's state, info and pending reboot when it comes online, and the
@@ -457,7 +462,7 @@ function formSections(props: Props): Partial<Record<SectionId, ReactNode>> {
           dirty={props.dirty}
           saving={form.saving}
           disabled={form.saving || !isOnline(props)}
-          offline={!isOnline(props)}
+          blockedReason={blockedReason(props)}
           onChange={props.onDeviceChange}
           onSave={props.onDeviceSave}
           onDiscard={() => props.formDiscarded()}
@@ -481,7 +486,7 @@ function formSections(props: Props): Partial<Record<SectionId, ReactNode>> {
           dirty={props.dirty}
           saving={form.saving}
           disabled={form.saving || !isOnline(props)}
-          offline={!isOnline(props)}
+          blockedReason={blockedReason(props)}
           onChange={props.onLedChange}
           onSave={props.onLedSave}
           onDiscard={() => props.formDiscarded()}
@@ -503,7 +508,7 @@ function formSections(props: Props): Partial<Record<SectionId, ReactNode>> {
           dirty={props.dirty}
           saving={form.saving}
           disabled={form.saving || !isOnline(props)}
-          offline={!isOnline(props)}
+          blockedReason={blockedReason(props)}
           onChange={props.onNetChange}
           onSave={props.onNetSave}
           onDiscard={() => props.formDiscarded()}
@@ -523,7 +528,7 @@ function formSections(props: Props): Partial<Record<SectionId, ReactNode>> {
           dirty={props.dirty}
           saving={form.saving}
           disabled={form.saving || !isOnline(props)}
-          offline={!isOnline(props)}
+          blockedReason={blockedReason(props)}
           onChange={props.onSyncChange}
           onSave={props.onSyncSave}
           onDiscard={() => props.formDiscarded()}

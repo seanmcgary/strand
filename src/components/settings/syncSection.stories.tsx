@@ -3,6 +3,7 @@ import type { Device } from "../../../shared/apiTypes"
 import { SyncSection } from "@/components/settings/syncSection"
 import { syncToDraft } from "@/settings/syncModel"
 import { seeds } from "../../../test/fixtures/seeds"
+import { OFFLINE_REASON } from "@/components/settings/formParts"
 
 const noop = () => {}
 const device = (id: string, name: string, online = true): Device => ({
@@ -33,7 +34,6 @@ const meta = {
     dirty: false,
     saving: false,
     disabled: false,
-    offline: false,
     onChange: noop,
     onSave: noop,
     onDiscard: noop,
@@ -55,4 +55,4 @@ export const GroupErrors: Story = { args: { draft: { ...draft, send: { ...draft.
 
 export const ReceiveOff: Story = { args: { draft: { ...draft, recvOn: false }, dirty: true } }
 
-export const Offline: Story = { args: { dirty: true, disabled: true, offline: true, draft: { ...draft, recv: { ...draft.recv, fx: true } } } }
+export const Offline: Story = { args: { dirty: true, disabled: true, blockedReason: OFFLINE_REASON, draft: { ...draft, recv: { ...draft.recv, fx: true } } } }

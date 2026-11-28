@@ -9,6 +9,11 @@ import { CARD, FORM_DESCRIPTION, FORM_MESSAGE, LABEL, PRESSED } from "@/lib/dial
 import { cn } from "@/lib/utils"
 import { rssiBars, rssiQuality } from "@/settings/format"
 
+/** Why Save waits while the device can't be reached. */
+export const OFFLINE_REASON = "The device is offline."
+/** Why Save waits while the device restarts. */
+export const REBOOTING_REASON = "Wait for the device to finish restarting."
+
 const CARD_HEADER = "flex flex-row items-start justify-between gap-3 p-4 sm:p-5"
 const CARD_TITLE = "text-[15px] font-semibold leading-tight tracking-tight"
 const CARD_DESCRIPTION = "text-sm text-muted-foreground"

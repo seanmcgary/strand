@@ -13,8 +13,8 @@ export interface DeviceSectionProps {
   saving: boolean
   /** Saving, or the device is offline: the fields are disabled. */
   disabled: boolean
-  /** The device is offline: Save waits for it. Remove still works. */
-  offline: boolean
+  /** Why Save waits, while the device is offline or rebooting. Remove still works. */
+  blockedReason?: string
   onChange: (draft: DeviceDraft) => void
   onSave: () => void
   onDiscard: () => void
@@ -23,7 +23,7 @@ export interface DeviceSectionProps {
 }
 
 /** Settings › Device: the name, what the lights do at boot, and Remove device. */
-export function DeviceSection({ draft, dirty, saving, disabled, offline, onChange, onSave, onDiscard, onRemove }: DeviceSectionProps) {
+export function DeviceSection({ draft, dirty, saving, disabled, blockedReason, onChange, onSave, onDiscard, onRemove }: DeviceSectionProps) {
   const name = draft.name.trim()
   const errors = deviceErrors(draft)
   return (
@@ -83,7 +83,7 @@ export function DeviceSection({ draft, dirty, saving, disabled, offline, onChang
         dirty={dirty}
         saving={saving}
         errorCount={errors.name ? 1 : 0}
-        blocked={offline ? "The device is offline." : undefined}
+        blocked={blockedReason}
         onSave={onSave}
         onDiscard={onDiscard}
       />

@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react"
 import { seeds } from "../../../test/fixtures/seeds"
 import { NetworkSection } from "@/components/settings/networkSection"
 import { netToDraft, newNetEntry } from "@/settings/netModel"
+import { OFFLINE_REASON } from "@/components/settings/formParts"
 
 const noop = () => {}
 const device = { id: "d1", name: "Backyard", host: "wled-backyard.local", port: 80, lastIp: "192.168.1.42", mac: "a4cf12345678", online: true, lastSeen: "", pinLocked: false }
@@ -20,7 +21,6 @@ const meta = {
     dirty: false,
     saving: false,
     disabled: false,
-    offline: false,
     onChange: noop,
     onSave: (after) => console.info(`onSave(${after})`),
     onDiscard: noop,
@@ -54,7 +54,7 @@ export const NoHostname: Story = { args: { draft: { ...base, mdns: "" }, dirty: 
 
 export const NeverOpenAccessPoint: Story = { args: { draft: { ...base, ap: { ...base.ap, behav: 3 } }, dirty: true } }
 
-export const Offline: Story = { args: { draft: { ...base, mdns: "patio" }, dirty: true, disabled: true, offline: true } }
+export const Offline: Story = { args: { draft: { ...base, mdns: "patio" }, dirty: true, disabled: true, blockedReason: OFFLINE_REASON } }
 
 export const Saving: Story = { args: { draft: { ...base, mdns: "patio" }, dirty: true, saving: true, disabled: true } }
 

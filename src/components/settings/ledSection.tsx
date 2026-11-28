@@ -43,7 +43,6 @@ const HIGH_CURRENT_MA = 7200
 const DEFAULT_LIMIT_MA = 5000
 const MEMORY_BLOCKED = "Too much LED memory: reduce the LED count to save."
 const MEMORY_ALERT = "These outputs need more memory than this chip has. Use fewer LEDs or a type with fewer color channels."
-const OFFLINE = "The device is offline."
 /** The digits a Power supply value may have: a number with one `.` or `,`. */
 const AMPS = /^\s*\d*([.,]\d*)?\s*$/
 /** The outputs open inline at this width; below it an output opens in a sheet. */
@@ -61,8 +60,8 @@ export interface LedSectionProps {
   saving: boolean
   /** Saving, or the device is offline: the fields are disabled. */
   disabled: boolean
-  /** The device is offline: Save waits for it. */
-  offline: boolean
+  /** Why Save waits, while the device is offline or rebooting. */
+  blockedReason?: string
   onChange: (draft: LedDraft) => void
   /** Sends the draft. The section asks first when the outputs changed. */
   onSave: () => void
@@ -338,7 +337,7 @@ function LedSectionView(props: Props) {
         dirty={props.dirty}
         saving={props.saving}
         errorCount={errorCount}
-        blocked={props.offline ? OFFLINE : over ? MEMORY_BLOCKED : undefined}
+        blocked={props.blockedReason ?? (over ? MEMORY_BLOCKED : undefined)}
         onSave={props.onSaveClick}
         onDiscard={props.onDiscardClick}
       />

@@ -25,7 +25,6 @@ const meta = {
     dirty: false,
     saving: false,
     disabled: false,
-    offline: false,
     onChange: noop,
     onSave: noop,
     onDiscard: noop,

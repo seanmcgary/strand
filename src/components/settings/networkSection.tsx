@@ -16,7 +16,6 @@ import type { SaveAfter } from "@/store/slices/settings"
 
 const KV_DT = "text-xs font-medium uppercase tracking-wider text-muted-foreground"
 const WARN_MSG = "flex items-start gap-2 text-[13px] text-warning"
-const OFFLINE = "The device is offline."
 /** WLED keeps this many client networks. */
 const MAX_NETS = 3
 const FULL = "This device keeps up to three Wi-Fi networks."
@@ -243,8 +242,8 @@ export interface NetworkSectionProps {
   saving: boolean
   /** Saving, or the device is offline: the fields are disabled. */
   disabled: boolean
-  /** The device is offline: Save waits for it. */
-  offline: boolean
+  /** Why Save waits, while the device is offline or rebooting. */
+  blockedReason?: string
   onChange: (draft: NetDraft) => void
   /** Sends the draft, then reconnects, reboots or does nothing more. The section asks first when the save drops the device off the network or needs a reboot. */
   onSave: (after: SaveAfter) => void
@@ -484,7 +483,7 @@ function NetworkSectionView(props: Props) {
         dirty={props.dirty}
         saving={props.saving}
         errorCount={errorCount}
-        blocked={props.offline ? OFFLINE : undefined}
+        blocked={props.blockedReason}
         saveLabel={kinds.reconnect ? "Save & reconnect…" : "Save"}
         onSave={props.onSaveClick}
         onDiscard={props.onDiscard}

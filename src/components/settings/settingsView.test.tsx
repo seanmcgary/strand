@@ -202,6 +202,19 @@ it("asks before a tab leaves unsaved changes", async () => {
   expect(nameInput().value).toBe("Backyard")
 })
 
+// Fails if a dirty section's Save bar says the device is offline while it is rebooting.
+it("blocks a save while the device reboots, saying why", async () => {
+  setRoutes((method, path) => (method === "GET" && path === "/api/devices/d1/pending-reboot" ? { status: 200, body: ["hostname"] } : undefined))
+  await editName("/devices/d1/settings/device")
+  vi.useFakeTimers({ toFake: ["setTimeout"] })
+  fireEvent.click(screen.getByRole("button", { name: "Reboot now" }))
+  fireEvent.click(screen.getByRole("button", { name: "Reboot" }))
+  await flush()
+  expect(nameInput().value).toBe("Edited")
+  expect(screen.getByText("Wait for the device to finish restarting.")).toBeTruthy()
+  expect(screen.queryByText("The device is offline.")).toBeNull()
+})
+
 // Fails if the device dropping offline mid-edit hides or resets the draft, or its coming back resets it.
 it("keeps the draft while the device is offline", async () => {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
