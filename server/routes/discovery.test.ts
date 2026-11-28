@@ -47,9 +47,28 @@ describe("GET /api/discovery", () => {
     const res = await t.inject({ method: "GET", url: "/api/discovery" });
     const list = res.json<DiscoveredDevice[]>();
     expect(list.map((d) => [d.name, d.host, d.alreadyAdded])).toEqual([
-      ["Backyard", "wled-backyard.local", true],
-      ["Garage", "wled-garage.local", false],
+      ["Backyard", `wled-backyard.local:${backyard.port}`, true],
+      ["Garage", `wled-garage.local:${garage.port}`, false],
     ]);
+  });
+
+  // Fails if a discovered device's port other than wledPort is dropped from host, so adding it would probe the wrong port.
+  it("keeps a port other than 80 in host", async () => {
+    const garage = await fake(seeds.garage);
+    const t = makeTestApp({
+      wledPort: 80,
+      resolveA: async () => "127.0.0.1",
+      browse: async () => [service("wled-garage.local", garage.port, "127.0.0.1")],
+    });
+    const list = (await t.inject({ method: "GET", url: "/api/discovery" })).json<DiscoveredDevice[]>();
+    expect(list[0]!.host).toBe(`wled-garage.local:${garage.port}`);
+    const add = await t.inject({
+      method: "POST",
+      url: "/api/devices",
+      payload: { host: list[0]!.host },
+    });
+    expect(add.statusCode).toBe(201);
+    expect(add.json()).toMatchObject({ port: garage.port });
   });
 
   // Fails if /json/nodes of saved devices is not used, or an address from it is probed on the wrong port.

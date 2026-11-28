@@ -128,6 +128,17 @@ describe("POST /api/devices/probe", () => {
     expect(res.json()).toMatchObject({ host: "wled.example.com", ip: "127.0.0.1" });
   });
 
+  // Fails if an address that does not parse answers with the generic message instead of one that says what to type.
+  it.each(["  ", "wled porch"])("explains an address that does not parse: %j", async (host) => {
+    const t = makeTestApp();
+    const res = await t.inject({ method: "POST", url: "/api/devices/probe", payload: { host } });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({
+      error: "invalid_request",
+      message: "Enter a hostname or IP address, like 192.168.1.90 or wled-porch.local.",
+    });
+  });
+
   // Fails if a closed port stops giving 404 no_device with the typed host in the message.
   it("returns no_device when nothing answers", async () => {
     const t = makeTestApp();

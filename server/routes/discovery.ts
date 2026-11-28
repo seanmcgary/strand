@@ -65,7 +65,8 @@ export async function discoveryRoutes(app: FastifyInstance, deps: AppDeps): Prom
       candidates.map(async (c) => {
         const info = await fetchInfo(deps, c.ip, c.port);
         if (!info) return null;
-        return { ...c, info, host: c.host ?? (await mdnsHostOf(deps, c.ip, c.port)) ?? c.ip };
+        const name = c.host ?? (await mdnsHostOf(deps, c.ip, c.port)) ?? c.ip;
+        return { ...c, info, host: c.port === deps.wledPort ? name : `${name}:${c.port}` };
       }),
     );
 

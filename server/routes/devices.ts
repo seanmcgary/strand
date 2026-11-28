@@ -102,7 +102,7 @@ async function probeHost(
   input: string,
 ): Promise<{ host: string; port: number; ip: string; info: WledInfo }> {
   const parsed = normalizeHost(input, deps.wledPort);
-  if (!parsed) throw new ApiError(400, "invalid_request", messages.invalidRequest());
+  if (!parsed) throw new ApiError(400, "invalid_request", messages.invalidHost());
   const { port } = parsed;
 
   // A bare name with no dot tries `<name>.local` first.

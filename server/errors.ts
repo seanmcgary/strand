@@ -30,6 +30,7 @@ export const messages = {
   firmwareUnsupported: (name: string): string =>
     `${name} runs a firmware version that this app does not support.`,
   invalidRequest: (): string => "That request isn't valid.",
+  invalidHost: (): string => "Enter a hostname or IP address, like 192.168.1.90 or wled-porch.local.",
   strandChanged: (): string => "That strand isn't on this controller any more.",
   shared: (strand: string): string =>
     `${strand} shares a segment with another strand. Choose Split or Combine on the Lights tab first.`,
