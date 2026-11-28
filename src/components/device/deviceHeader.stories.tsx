@@ -19,7 +19,7 @@ const meta = {
   title: "Device/DeviceHeader",
   component: DeviceHeader,
   parameters: { layout: "padded" },
-  args: { device, power: { on: true, bri: 128 }, rebooting: false, now, onPower: () => {} },
+  args: { device, power: { on: true, bri: 128 }, rebooting: false, now, onPower: () => {}, onUnlock: () => {} },
 } satisfies Meta<typeof DeviceHeader>
 export default meta
 type Story = StoryObj<typeof meta>
@@ -28,4 +28,5 @@ export const On: Story = {}
 export const Off: Story = { args: { power: { on: false, bri: 128 } } }
 export const Loading: Story = { args: { power: null } }
 export const Offline: Story = { args: { device: { ...device, online: false, lastSeen: "2026-11-24T09:00:00Z" }, power: null } }
+export const Locked: Story = { args: { device: { ...device, pinLocked: true } } }
 export const Rebooting: Story = { args: { rebooting: true } }

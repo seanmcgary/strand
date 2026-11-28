@@ -10,10 +10,11 @@ import { AppHeader } from "@/components/appHeader"
 import { page } from "@/lib/pageLayout"
 import { DeviceBanners } from "@/components/device/deviceBanners"
 import { DevicesLoadError } from "@/components/devices/deviceCard"
-import { DeviceHeader } from "@/components/device/deviceHeader"
+import { DeviceHeader, UNLOCK_BADGE_ID } from "@/components/device/deviceHeader"
 import { SettingsPanel } from "@/components/device/settingsPanel"
 import { LightsTab } from "@/components/lights/lightsTab"
 import { PresetsTab } from "@/components/presets/presetsTab"
+import { PinDialog } from "@/components/settings/pinDialog"
 import { Icon } from "@/components/ui/icon"
 import type { IconName } from "@/components/ui/iconPaths"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -65,6 +66,7 @@ import {
   selectPresets,
   type DevicePresets,
 } from "@/store/slices/presets"
+import { cancelPin, openPin, submitPin, type PinState } from "@/store/slices/settings"
 import { toast, type ToastItem } from "@/store/slices/toasts"
 
 type Tab = "lights" | "presets" | "settings"
@@ -107,6 +109,8 @@ interface StateProps {
   lights: DeviceLights
   presets: DevicePresets
   strand: StrandView | null
+  /** The PIN dialog, when it is open for this device. */
+  pin: PinState | null
   toasts: ToastItem[]
 }
 
@@ -143,6 +147,9 @@ const actions = {
   renameLook,
   deleteLook,
   applyLook,
+  openPin,
+  submitPin,
+  cancelPin,
   toast,
 }
 /** What dispatching each action returns: a thunk's own result, else the action. */
@@ -164,6 +171,9 @@ interface HandlerProps {
   onRetry: () => void
   onReboot: () => void
   onTabKey: (e: KeyboardEvent<HTMLElement>) => void
+  onUnlock: () => void
+  onPinSubmit: (pin: string) => void
+  pinReturnFocus: () => HTMLElement | null
 }
 
 type BaseProps = RouterProps & StateProps & ActionProps & LocalProps
@@ -229,7 +239,14 @@ export function DeviceScreenView(props: Props) {
     const tab = tabOf(props.location)
     body = (
       <main className={page("pt-3")}>
-        <DeviceHeader device={device} power={entry.state} rebooting={entry.rebooting} now={props.now} onPower={props.onPower} />
+        <DeviceHeader
+          device={device}
+          power={entry.state}
+          rebooting={entry.rebooting}
+          now={props.now}
+          onPower={props.onPower}
+          onUnlock={props.onUnlock}
+        />
         <DeviceBanners
           device={device}
           rebooting={entry.rebooting}
@@ -270,6 +287,17 @@ export function DeviceScreenView(props: Props) {
             {tab === t.id && t.id === "settings" ? <SettingsPanel device={device} /> : null}
           </div>
         ))}
+        {props.pin ? (
+          <PinDialog
+            name={device.name}
+            busy={props.pin.busy}
+            error={props.pin.error}
+            cooldownUntil={props.pin.cooldownUntil}
+            onSubmit={props.onPinSubmit}
+            onCancel={props.cancelPin}
+            returnFocus={props.pinReturnFocus}
+          />
+        ) : null}
       </main>
     )
   }
@@ -293,6 +321,7 @@ const mapState = (state: RootState, own: RouterProps): StateProps => {
     lights: selectLights(state, id),
     presets: selectPresets(state, id),
     strand: selectedStrand(state, id),
+    pin: state.settings.pin?.deviceId === id ? state.settings.pin : null,
     toasts: state.toasts.items,
   }
 }
@@ -326,6 +355,14 @@ export default compose<Props, Record<string, never>>(
       p.navigate(tabPath(p.id, next))
       document.getElementById(tabId(next))?.focus()
     },
+    onUnlock: (p) => () => {
+      p.openPin(p.id)
+    },
+    onPinSubmit: (p) => (pin: string) => {
+      p.submitPin({ deviceId: p.id, pin })
+    },
+    // A save opened the dialog (focus goes back to what had it), or the badge did.
+    pinReturnFocus: (p) => () => (p.pin?.pending ? null : document.getElementById(UNLOCK_BADGE_ID)),
   }),
   lifecycle<Props, Record<string, never>>({
     componentDidMount() {
@@ -334,6 +371,10 @@ export default compose<Props, Record<string, never>>(
     },
     componentDidUpdate(prev) {
       if (prev.device !== this.props.device) this.props.setNow(Date.now())
+      // An unlock removes the focused "Settings locked" badge; the open tab takes focus instead of the page.
+      if (prev.device?.pinLocked && this.props.device && !this.props.device.pinLocked && document.activeElement === document.body) {
+        document.getElementById(tabId(tabOf(this.props.location)))?.focus()
+      }
       syncLoads(this.props, prev)
     },
   }),

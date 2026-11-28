@@ -16,4 +16,5 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Default: Story = {}
+export const WithIcon: Story = { args: { title: "Enter the settings PIN", icon: "lock", width: "max-w-sm" } }
 export const Confirm: Story = { args: { title: "Reboot Backyard?", showCloseButton: false } }

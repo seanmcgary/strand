@@ -52,6 +52,7 @@ const server: Route = (method, path) => {
   if (method === "GET" && rest === "lights") return { status: 200, body: view }
   if (method === "GET" && (rest === "effects" || rest === "palettes")) return { status: 200, body: [] }
   if (method === "POST" && rest === "reboot") return { status: 204 }
+  if (method === "POST" && rest === "unlock") return { status: 204 }
   return undefined
 }
 

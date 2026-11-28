@@ -4,6 +4,7 @@ import { devicesSlice } from "./slices/devices"
 import { lightsSlice } from "./slices/lights"
 import { preferencesSlice } from "./slices/preferences"
 import { presetsSlice } from "./slices/presets"
+import { settingsSlice } from "./slices/settings"
 import { toastsSlice } from "./slices/toasts"
 
 /**
@@ -21,6 +22,7 @@ export const reducers = {
   lights: lightsSlice.reducer,
   preferences: preferencesSlice.reducer,
   presets: presetsSlice.reducer,
+  settings: settingsSlice.reducer,
   toasts: toastsSlice.reducer,
 }
 
