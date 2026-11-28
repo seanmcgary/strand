@@ -66,3 +66,7 @@ export const LoadError: Story = {
 }
 
 export const Offline: Story = { args: { online: false, caps: loading, pins: loading } }
+
+export const FullChip: Story = {
+  args: { caps: ok({ ...ESP32_CAPS, limits: { ...ESP32_CAPS.limits, maxLeds: 300 } }) },
+}

@@ -1,19 +1,35 @@
 import { compose, lifecycle, withHandlers, withState } from "recompose"
 import type { Capabilities, Device, PinInfo, WledInfo } from "../../../shared/apiTypes"
 import { Disclosure, Field, SaveBar, SectionHead, SettingsCard, SwitchRow } from "@/components/settings/formParts"
+import { OutputEditor } from "@/components/settings/outputEditor"
 import { ConfirmLedDialog } from "@/components/settings/settingsDialogs"
 import { LoadErrorCard, OfflineSection, PANEL_CENTER, SectionSkeleton } from "@/components/settings/settingsView"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icon"
 import { ProgressBar } from "@/components/ui/progressBar"
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Slider } from "@/components/ui/slider"
 import { Switch } from "@/components/ui/switch"
 import { CARD, FORM_DESCRIPTION, INPUT } from "@/lib/dialogStyles"
 import { cn } from "@/lib/utils"
 import { pinLabel, rangeLabel } from "@/lights/model"
 import { formatAmps } from "@/settings/format"
-import { BOOT_WARNING, COLOR_ORDERS, ampsText, diffLines, isDigital, ledErrors, ledTotals, outputsChanged, recommendedSupply, type LedDraft } from "@/settings/ledModel"
+import {
+  BOOT_WARNING,
+  COLOR_ORDERS,
+  ampsText,
+  autoStarts,
+  diffLines,
+  isDigital,
+  ledErrors,
+  ledTotals,
+  newOutput,
+  outputsChanged,
+  recommendedSupply,
+  type LedDraft,
+  type OutputDraft,
+} from "@/settings/ledModel"
 import type { Load } from "@/store/slices/settings"
 
 const STAT_LABEL = "text-xs font-medium uppercase tracking-wider text-muted-foreground"
@@ -30,6 +46,8 @@ const MEMORY_ALERT = "These outputs need more memory than this chip has. Use few
 const OFFLINE = "The device is offline."
 /** The digits a Power supply value may have: a number with one `.` or `,`. */
 const AMPS = /^\s*\d*([.,]\d*)?\s*$/
+/** The outputs open inline at this width; below it an output opens in a sheet. */
+const WIDE = "(min-width: 900px)"
 
 export interface LedSectionProps {
   draft: LedDraft
@@ -66,6 +84,18 @@ interface LocalProps {
   /** The Save button that opened the confirm dialog. */
   saveFrom: HTMLElement | null
   setSaveFrom: (v: HTMLElement | null) => void
+  /** At least 900 px wide: outputs open inline, else in a sheet. */
+  wide: boolean
+  setWide: (v: boolean) => void
+  /** The outputs open inline, by key. */
+  open: Record<string, boolean>
+  setOpen: (v: Record<string, boolean>) => void
+  /** The outputs whose Advanced disclosure is open, by key. */
+  skipOpen: Record<string, boolean>
+  setSkipOpen: (v: Record<string, boolean>) => void
+  /** The output the phone sheet edits. */
+  sheetKey: string | null
+  setSheetKey: (v: string | null) => void
 }
 
 interface HandlerProps {
@@ -75,9 +105,20 @@ interface HandlerProps {
   onSaveClick: () => void
   onConfirmSave: () => void
   onDiscardClick: () => void
+  onToggleOutput: (key: string) => void
+  onOutputs: (outs: OutputDraft[]) => void
+  onAddOutput: () => void
+  onSkipToggle: (key: string) => void
 }
 
 type Props = LedSectionProps & LocalProps & HandlerProps
+
+/** Closes every open output, inline and in the sheet, as after a save or Discard. */
+function closeOutputs(p: LocalProps) {
+  p.setOpen({})
+  p.setSkipOpen({})
+  p.setSheetKey(null)
+}
 
 function LedSectionView(props: Props) {
   const { draft: v, base, caps, pins, info, disabled } = props
@@ -93,6 +134,23 @@ function LedSectionView(props: Props) {
   // Memory bar: neutral below 60 %, amber 60–90 %, red above 90 %.
   const memBar = totals.memPct > 90 ? "h-full bg-danger transition-all" : totals.memPct >= 60 ? "h-full bg-warning transition-all" : undefined
   const memText = totals.memPct > 90 ? "text-danger" : totals.memPct >= 60 ? "text-warning" : ""
+  const full = totals.leds >= caps.limits.maxLeds
+  // The sheet closes when its output is removed: its key is gone from the draft.
+  const sheetIndex = props.sheetKey ? v.outs.findIndex((o) => o.key === props.sheetKey) : -1
+  const editor = (i: number) => (
+    <OutputEditor
+      i={i}
+      draft={v}
+      caps={caps}
+      pins={pins}
+      errors={errors}
+      totals={totals}
+      disabled={disabled}
+      onChange={props.onOutputs}
+      skipOpen={!!props.skipOpen[v.outs[i]!.key]}
+      onSkipToggle={() => props.onSkipToggle(v.outs[i]!.key)}
+    />
+  )
   return (
     <div>
       <SectionHead title="LED Hardware" description="The strips and lights wired to this controller, and how much current they may draw." />
@@ -142,17 +200,36 @@ function LedSectionView(props: Props) {
       ) : null}
       <fieldset disabled={disabled} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0 disabled:opacity-70">
         <div className="flex flex-col gap-2">
-          <h3 id="led-outputs" className="text-sm font-semibold">
-            Outputs
-          </h3>
+          <div className="flex items-center justify-between gap-3">
+            <h3 id="led-outputs" className="text-sm font-semibold">
+              Outputs
+            </h3>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              leadingIcon="plus"
+              reason={full ? `This chip handles up to ${caps.limits.maxLeds.toLocaleString()} LEDs in total.` : undefined}
+              onClick={props.onAddOutput}
+            >
+              Add output
+            </Button>
+          </div>
           <ul aria-labelledby="led-outputs" className="flex flex-col gap-2">
             {v.outs.map((o, i) => {
               const t = caps.ledTypes.find((x) => x.i === o.type)
               const hasError = Object.keys(errors).some((k) => k.startsWith(`o${i}.`))
               const warnPin = o.pin.some((p) => pins.some((x) => x.p === p && x.c & 0x18))
+              const open = props.wide && !!props.open[o.key]
               return (
-                <li key={o.key} className={cn(CARD, hasError && "border-danger/50")}>
-                  <div className="flex w-full items-center gap-3 p-4">
+                <li key={o.key} className={cn(CARD, open && "border-foreground/25", hasError && "border-danger/50")}>
+                  <button
+                    type="button"
+                    className="flex w-full items-center gap-3 rounded-lg p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    aria-expanded={open}
+                    aria-haspopup={props.wide ? undefined : "dialog"}
+                    onClick={() => props.onToggleOutput(o.key)}
+                  >
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border bg-muted text-sm font-semibold tabular-nums">{i + 1}</span>
                     <span className="flex min-w-0 flex-1 flex-col gap-1">
                       <span className="flex flex-wrap items-center gap-2">
@@ -187,7 +264,9 @@ function LedSectionView(props: Props) {
                         ) : null}
                       </span>
                     </span>
-                  </div>
+                    <Icon name={props.wide ? "chevron-down" : "chevron-right"} className={cn("size-4 text-muted-foreground transition-transform", open && "rotate-180")} />
+                  </button>
+                  {open ? <div className="flex flex-col gap-5 border-t p-4 sm:p-5">{editor(i)}</div> : null}
                 </li>
               )
             })}
@@ -259,6 +338,26 @@ function LedSectionView(props: Props) {
       {props.confirm ? (
         <ConfirmLedDialog lines={props.confirm} onKeep={() => props.setConfirm(null)} onSave={props.onConfirmSave} returnFocus={() => props.saveFrom} />
       ) : null}
+      <Sheet open={sheetIndex >= 0} onOpenChange={(o) => (o ? undefined : props.setSheetKey(null))}>
+        {sheetIndex >= 0 ? (
+          <SheetContent aria-describedby="output-sheet-sub">
+            <SheetHeader>
+              <SheetTitle className="text-base">Output {sheetIndex + 1}</SheetTitle>
+              <SheetDescription id="output-sheet-sub">Changes apply when you save the section.</SheetDescription>
+            </SheetHeader>
+            <div className="flex-1 overflow-y-auto p-4">
+              <fieldset disabled={disabled} className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0">
+                {editor(sheetIndex)}
+              </fieldset>
+            </div>
+            <SheetFooter>
+              <Button type="button" className="flex-1" onClick={() => props.setSheetKey(null)}>
+                Done
+              </Button>
+            </SheetFooter>
+          </SheetContent>
+        ) : null}
+      </Sheet>
     </div>
   )
 }
@@ -274,6 +373,10 @@ export const LedSection = compose<Props, LedSectionProps>(
   withState("advancedOpen", "setAdvancedOpen", false),
   withState("confirm", "setConfirm", null),
   withState("saveFrom", "setSaveFrom", null),
+  withState("wide", "setWide", () => !!globalThis.matchMedia?.(WIDE).matches),
+  withState("open", "setOpen", {}),
+  withState("skipOpen", "setSkipOpen", {}),
+  withState("sheetKey", "setSheetKey", null),
   withHandlers<LedSectionProps & LocalProps, HandlerProps>({
     // Off keeps the limit to come back to; on uses it, else the recommended supply, else 5 A.
     onLimiter: (p) => (on: boolean) => {
@@ -307,13 +410,41 @@ export const LedSection = compose<Props, LedSectionProps>(
     },
     onDiscardClick: (p) => () => {
       p.setAmps(ampsText(p.base.maxpwr))
+      closeOutputs(p)
       p.onDiscard()
     },
+    // Wide: open or close the output inline. Phone: edit it in the sheet.
+    onToggleOutput: (p) => (key: string) => {
+      if (p.wide) p.setOpen({ ...p.open, [key]: !p.open[key] })
+      else p.setSheetKey(key)
+    },
+    onOutputs: (p) => (outs: OutputDraft[]) => p.onChange({ ...p.draft, outs }),
+    onAddOutput: (p) => () => {
+      const key = `n${Date.now()}`
+      p.onChange({ ...p.draft, outs: autoStarts([...p.draft.outs, newOutput(p.draft, p.pins, p.caps, key)]) })
+      if (p.wide) p.setOpen({ ...p.open, [key]: true })
+      else p.setSheetKey(key)
+    },
+    onSkipToggle: (p) => (key: string) => {
+      p.setSkipOpen({ ...p.skipOpen, [key]: !p.skipOpen[key] })
+    },
   }),
-  lifecycle<Props, Record<string, never>>({
-    // A save gives the form a new base: the field shows the saved limit as the device has it.
+  lifecycle<Props, Record<string, never>, { stop?: () => void }>({
+    componentDidMount() {
+      const mq = globalThis.matchMedia?.(WIDE)
+      if (!mq) return
+      const on = (e: MediaQueryListEvent) => this.props.setWide(e.matches)
+      mq.addEventListener("change", on)
+      this.stop = () => mq.removeEventListener("change", on)
+    },
+    componentWillUnmount() {
+      this.stop?.()
+    },
+    // A save gives the form a new base: the field shows the saved limit as the device has it, and the outputs close.
     componentDidUpdate(prev) {
-      if (prev.base !== this.props.base) this.props.setAmps(ampsText(this.props.base.maxpwr))
+      if (prev.base === this.props.base) return
+      this.props.setAmps(ampsText(this.props.base.maxpwr))
+      closeOutputs(this.props)
     },
   }),
 )(LedSectionView)
