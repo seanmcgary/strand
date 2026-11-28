@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@/lib/reactCompat"
-import { cleanup, fireEvent, screen, within } from "@testing-library/react"
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 import type { WledConfig } from "../../../shared/apiTypes"
 import { seeds } from "../../../test/fixtures/seeds"
@@ -163,6 +163,26 @@ it("asks for the PIN to read a locked device", async () => {
   expect(count("GET", LED_CAPS)).toBe(2)
   expect(screen.queryByText("LED Hardware is locked")).toBeNull()
   expect(screen.getByText("of 16,384 max")).toBeTruthy()
+})
+
+// Fails if Cancel on the PIN dialog opened from "Enter PIN" gives focus to the header badge instead of "Enter PIN".
+it("gives focus back to Enter PIN when the PIN dialog is cancelled", async () => {
+  setDevices([{ ...backyard, name: "Front Roof", pinLocked: true }])
+  setRoutes(
+    ledRoutes((method, path) =>
+      method === "GET" && path === LED_CAPS ? { status: 401, body: { error: "pin_required", message: "Front Roof's settings are locked." } } : undefined,
+    ),
+  )
+  await renderAt(LED_PATH)
+  const enter = screen.getByRole("button", { name: "Enter PIN" })
+  enter.focus()
+  fireEvent.click(enter)
+  await flush()
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+  await flush()
+  expect(screen.queryByRole("dialog")).toBeNull()
+  // The dialog gives focus back on a timer.
+  await waitFor(() => expect(document.activeElement).toBe(enter))
 })
 
 // Fails if a capabilities error other than offline or the PIN leaves a skeleton, or Try again does not read them again.

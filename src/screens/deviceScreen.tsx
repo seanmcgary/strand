@@ -231,6 +231,9 @@ interface LocalProps {
   /** The control that opened the reboot dialog. */
   rebootFrom: HTMLElement | null
   setRebootFrom: (v: HTMLElement | null) => void
+  /** The control that opened the PIN dialog without a save: the header badge or LED Hardware's "Enter PIN". */
+  pinFrom: HTMLElement | null
+  setPinFrom: (v: HTMLElement | null) => void
   /** At least 900 px wide. */
   wide: boolean
   setWide: (v: boolean) => void
@@ -419,9 +422,11 @@ const selectedTab = () => document.querySelector<HTMLElement>('[role="tab"][aria
 /**
  * Where focus goes when the PIN dialog closes. Decided while it renders: by
  * the time it closes, `pin` is already null. When a save opened it, focus goes
- * back to what had it (null tells the dialog so); else the badge opened it.
+ * back to what had it (null tells the dialog so); else to the control that
+ * opened it, or the badge if that control is gone.
  */
-const pinReturnFocus = (pin: PinState) => (pin.pending ? () => null : () => document.getElementById(UNLOCK_BADGE_ID))
+const pinReturnFocus = (pin: PinState, from: HTMLElement | null) =>
+  pin.pending ? () => null : () => (from?.isConnected ? from : document.getElementById(UNLOCK_BADGE_ID))
 
 /** Focus after the leave dialog: the link that opened it, or for a tab, whichever tab is selected by then. */
 const leaveReturnFocus = (leave: Leave) => () => (leave.opener?.getAttribute("role") === "tab" ? selectedTab() : leave.opener)
@@ -630,7 +635,7 @@ export function DeviceScreenView(props: Props) {
             onSubmit={props.onPinSubmit}
             onCancel={props.cancelPin}
             onType={props.pinTyped}
-            returnFocus={pinReturnFocus(props.pin)}
+            returnFocus={pinReturnFocus(props.pin, props.pinFrom)}
           />
         ) : null}
         <RebootDialog
@@ -693,6 +698,7 @@ export default compose<Props, Record<string, never>>(
   withState("retrying", "setRetrying", false),
   withState("rebootOpen", "setRebootOpen", false),
   withState("rebootFrom", "setRebootFrom", null),
+  withState("pinFrom", "setPinFrom", null),
   withState("wide", "setWide", () => !!globalThis.matchMedia?.(WIDE).matches),
   withState("leaveTo", "setLeaveTo", null),
   withState("removing", "setRemoving", null),
@@ -752,6 +758,7 @@ export default compose<Props, Record<string, never>>(
       if (p.guardedNavigate(tabPath(p.id, next))) document.getElementById(tabId(next))?.focus()
     },
     onUnlock: (p) => () => {
+      p.setPinFrom(document.activeElement instanceof HTMLElement ? document.activeElement : null)
       p.openPin(p.id)
     },
     onPinSubmit: (p) => (pin: string) => {
