@@ -15,6 +15,8 @@ export interface DevicePageEntry {
   /** The device's master power and brightness. Null until the device answers with both. */
   state: DevicePower | null
   info: WledInfo | null
+  /** When `info` was read, in ms. */
+  infoAt: number | null
   /** The settings that take effect after a reboot. */
   pending: string[]
   /** A reboot was sent and the device has not answered since. */
@@ -25,7 +27,7 @@ export interface DevicePageState {
   byId: Record<string, DevicePageEntry>
 }
 
-const EMPTY: DevicePageEntry = { state: null, info: null, pending: [], rebooting: false }
+const EMPTY: DevicePageEntry = { state: null, info: null, infoAt: null, pending: [], rebooting: false }
 const initialState: DevicePageState = { byId: {} }
 
 const REBOOT_FIRST_POLL_MS = 1500
@@ -72,7 +74,9 @@ export const devicePageSlice = createSlice({
       if (next) entry(state, action.meta.arg.id).state = next
     })
     .addCase(loadInfo.fulfilled, (state, action) => {
-      entry(state, action.meta.arg).info = action.payload
+      const e = entry(state, action.meta.arg)
+      e.info = action.payload
+      e.infoAt = action.meta.fetchedAt
     })
     .addCase(loadPending.fulfilled, (state, action) => {
       entry(state, action.meta.arg).pending = action.payload.filter((x): x is string => typeof x === "string")

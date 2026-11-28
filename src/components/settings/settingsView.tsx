@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils"
 import { SECTIONS, sectionSummary, type FormSection, type SectionId } from "@/settings/sections"
 import { formKey, type SettingsDevice, type SettingsForm } from "@/store/slices/settings"
 
-const PANEL_CENTER = "flex flex-col items-center gap-3 px-6 py-14 text-center"
+export const PANEL_CENTER = "flex flex-col items-center gap-3 px-6 py-14 text-center"
 const OFFLINE_DEVICE_ROW = "Offline. You can still remove it from Strand."
 
 export interface SettingsActions {

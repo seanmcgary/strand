@@ -36,10 +36,10 @@ it("shows the list alone on a phone, and a section with a back link", async () =
   expect(screen.queryByRole("heading", { level: 2 })).toBeNull()
   expect(screen.queryByLabelText("Loading")).toBeNull()
   cleanup()
-  await renderAt("/devices/d1/settings/advanced")
+  await renderAt("/devices/d1/settings/system")
   expect(screen.queryByRole("navigation", { name: "Settings sections" })).toBeNull()
   expect(screen.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/devices/d1/settings")
-  expect(screen.getByRole("heading", { level: 2, name: "Advanced" })).toBeTruthy()
+  expect(screen.getByRole("heading", { level: 2, name: "System" })).toBeTruthy()
 })
 
 // Fails if the wide layout drops the list or does not open the Device section when no section is in the path.

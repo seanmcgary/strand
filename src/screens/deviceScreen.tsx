@@ -16,8 +16,9 @@ import { LightsTab } from "@/components/lights/lightsTab"
 import { PresetsTab } from "@/components/presets/presetsTab"
 import { DeviceSection } from "@/components/settings/deviceSection"
 import { PinDialog } from "@/components/settings/pinDialog"
-import { LeaveDialog, RemoveDialog } from "@/components/settings/settingsDialogs"
+import { CopyDialog, LeaveDialog, RemoveDialog } from "@/components/settings/settingsDialogs"
 import { SettingsView } from "@/components/settings/settingsView"
+import { SystemSection } from "@/components/settings/systemSection"
 import { Icon } from "@/components/ui/icon"
 import type { IconName } from "@/components/ui/iconPaths"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -214,6 +215,15 @@ interface LocalProps {
   /** The Remove dialog, while it is open. */
   removing: Removing | null
   setRemoving: (v: Removing | null | ((prev: Removing | null) => Removing | null)) => void
+  /** The text box shown when the browser blocked copying. */
+  copying: Copying | null
+  setCopying: (v: Copying | null) => void
+}
+
+interface Copying {
+  text: string
+  /** The control that asked for the copy. */
+  from: HTMLElement | null
 }
 
 interface Removing {
@@ -245,6 +255,7 @@ interface HandlerProps {
   onPinSubmit: (pin: string) => void
   onDeviceChange: (draft: DeviceDraft) => void
   onDeviceSave: () => void
+  onCopy: (text: string, what: string) => void
   onAskRemove: () => void
   onRemoveCancel: () => void
   onRemove: () => Promise<void>
@@ -351,11 +362,24 @@ const leaveReturnFocus = (leave: Leave) => () => (leave.opener?.getAttribute("ro
 
 /** The open form's section, as the element `SettingsView` shows for it. */
 function formSections(props: Props): Partial<Record<SectionId, ReactNode>> {
+  const system = (
+    <SystemSection
+      device={props.device!}
+      online={isOnline(props)}
+      rebooting={props.entry.rebooting}
+      info={props.entry.info}
+      infoAt={props.entry.infoAt}
+      onRefresh={() => props.loadInfo(props.id)}
+      onAskReboot={props.onAskReboot}
+      onCopy={props.onCopy}
+    />
+  )
   const form = props.form
-  if (!form) return {}
+  if (!form) return { system }
   const draft = form.draft
   if (draft.section === "device") {
     return {
+      system,
       device: (
         <DeviceSection
           draft={draft.v}
@@ -371,7 +395,7 @@ function formSections(props: Props): Partial<Record<SectionId, ReactNode>> {
       ),
     }
   }
-  return {}
+  return { system }
 }
 
 export function DeviceScreenView(props: Props) {
@@ -493,6 +517,7 @@ export function DeviceScreenView(props: Props) {
             returnFocus={() => props.removing?.from ?? null}
           />
         ) : null}
+        {props.copying ? <CopyDialog text={props.copying.text} onClose={() => props.setCopying(null)} returnFocus={() => props.copying?.from ?? null} /> : null}
         {props.leaveTo ? <LeaveDialog onKeep={props.onLeaveKeep} onDiscard={props.onLeaveDiscard} returnFocus={leaveReturnFocus(props.leaveTo)} /> : null}
       </main>
     )
@@ -536,6 +561,7 @@ export default compose<Props, Record<string, never>>(
   withState("wide", "setWide", () => !!globalThis.matchMedia?.(WIDE).matches),
   withState("leaveTo", "setLeaveTo", null),
   withState("removing", "setRemoving", null),
+  withState("copying", "setCopying", null),
   withHandlers<BaseProps, NavProps>({
     guardedNavigate: (p) => (to: string) => {
       if (losesDraft(p, to.split(/[?#]/)[0]!)) {
@@ -602,6 +628,13 @@ export default compose<Props, Record<string, never>>(
     onDeviceSave: (p) => () => {
       if (p.form?.draft.section !== "device") return
       p.saveSection({ deviceId: p.id, section: "device", label: "Device settings", patch: devicePatch(p.form.draft.v), after: "none" })
+    },
+    // Copies inside the click, which browsers require. A blocked or missing clipboard shows the text to select by hand.
+    onCopy: (p) => (text: string, what: string) => {
+      const from = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      const blocked = () => p.setCopying({ text, from })
+      if (!navigator.clipboard) return blocked()
+      navigator.clipboard.writeText(text).then(() => p.toast("success", `${what} copied`), blocked)
     },
     onAskRemove: (p) => () => {
       p.setRemoving({ from: document.activeElement instanceof HTMLElement ? document.activeElement : null, busy: false })

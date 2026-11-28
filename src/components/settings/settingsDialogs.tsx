@@ -66,3 +66,31 @@ export function RemoveDialog({ name, busy, onCancel, onRemove, returnFocus }: Re
     </DialogShell>
   )
 }
+
+export interface CopyDialogProps {
+  /** The text the browser would not copy. */
+  text: string
+  onClose: () => void
+  /** The control that asked for the copy. */
+  returnFocus: () => HTMLElement | null
+}
+
+/** Shows text in a box to select, for a browser that blocked the clipboard. */
+export function CopyDialog({ text, onClose, returnFocus }: CopyDialogProps) {
+  return (
+    <DialogShell
+      title="Copy this text"
+      description="Your browser blocked copying. Select the text and copy it with your keyboard, or long-press on a phone."
+      returnFocus={returnFocus}
+      onClose={onClose}
+    >
+      <textarea
+        readOnly
+        rows={Math.min(12, text.split("\n").length + 1)}
+        aria-label="Text to copy"
+        className="w-full rounded-md border bg-muted/40 p-3 font-mono text-xs"
+        value={text}
+      />
+    </DialogShell>
+  )
+}
