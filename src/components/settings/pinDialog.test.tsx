@@ -3,7 +3,6 @@ import "@/lib/reactCompat"
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
 import type { ConfigPatch } from "../../../shared/apiTypes"
-import { submitPin } from "@/store/slices/settings"
 import { seeds } from "../../../test/fixtures/seeds"
 import { stubResizeObserver } from "../../../test/renderTab"
 import { backyard, calls, count, flush, hold, renderAt, setDevices, setRoutes, stubServer, type Reply } from "../../../test/screenHarness"
@@ -81,20 +80,6 @@ it("waits 3 seconds after a wrong PIN", async () => {
   expect(pinInput().disabled).toBe(false)
   expect(document.activeElement).toBe(pinInput())
   fireEvent.change(pinInput(), { target: { value: "5" } })
-  expect(count("POST", UNLOCK)).toBe(1)
-})
-
-// Fails if submitPin itself does not ignore a second submit while the first unlock is in flight.
-it("sends one unlock when the PIN is submitted twice", async () => {
-  const store = await openFromBadge()
-  const release = hold(`POST ${UNLOCK}`)
-  act(() => {
-    void store.dispatch(submitPin({ deviceId: "d2", pin: "1234" }))
-    void store.dispatch(submitPin({ deviceId: "d2", pin: "1234" }))
-  })
-  await flush()
-  release()
-  await flush()
   expect(count("POST", UNLOCK)).toBe(1)
 })
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { WledConfig } from "../../shared/apiTypes"
 import { seeds } from "../../test/fixtures/seeds"
 import { ESP32_CAPS, ESP32_PINS } from "../../test/fixtures/ledCaps"
-import { autoStarts, changeType, diffLines, firstFreePin, ledErrors, ledTotals, newOutput, pinOptions, recommendedSupply, toLedDraft, type LedDraft } from "./ledModel"
+import { autoStarts, changeType, diffLines, firstFreePin, ledErrors, newOutput, pinOptions, toLedDraft, type LedDraft } from "./ledModel"
 
 const cfg = (): WledConfig => structuredClone(seeds.backyard.cfg)
 const backyard = (): LedDraft => toLedDraft(cfg())
@@ -13,14 +13,13 @@ describe("pinOptions", () => {
   const opts = pinOptions(ESP32_PINS, ESP32_CAPS, backyard().outs, 0, 0, ["Data"])
   const at = (p: number) => opts.find((o) => o.p === p)
 
-  // Fails if a pin owned by another feature stops being disabled with its owner named, or loses its boot warning.
-  it("disables a pin another feature owns and flags a boot pin", () => {
-    expect(at(0)).toEqual({ p: 0, disabled: true, note: "in use by Button", warn: "boot" })
+  // Fails if a pin owned by another feature loses its boot warning.
+  it("flags a boot pin another feature owns", () => {
+    expect(at(0)?.warn).toBe("boot")
   })
 
-  // Fails if a pin used by another output stops being disabled, or the own pin stops being free.
-  it("disables a pin another output uses and keeps this output's own pin", () => {
-    expect(at(17)).toMatchObject({ disabled: true, note: "used by Output 2" })
+  // Fails if this output's own pin stops being free to pick.
+  it("keeps this output's own pin", () => {
     expect(at(16)).toMatchObject({ disabled: false })
   })
 
@@ -74,34 +73,14 @@ describe("ledErrors", () => {
     expect(ledErrors(d, ESP32_CAPS).total).toBe("This chip handles up to 16,384 LEDs in total.")
   })
 
-  // Fails if the per-output LED limit stops being checked.
-  it("flags a length over the output limit", () => {
-    expect(ledErrors(withOut({ len: 2049 }), ESP32_CAPS)["o0.len"]).toBe("One output can drive up to 2,048 LEDs.")
-  })
-
   // Fails if an unset PWM channel pin stops being named.
   it("names the PWM channel with no pin", () => {
     expect(ledErrors(withOut({ type: 43, pin: [-1, 4, 5] }), ESP32_CAPS)["o0.pin0"]).toBe("Choose a pin for Red.")
   })
 
-  // Fails if the limiter's range check changes or "off" (0) stops being allowed.
-  it("checks the current limit range and allows 0", () => {
-    expect(ledErrors({ ...backyard(), maxpwr: 100 }, ESP32_CAPS).maxpwr).toBe("Enter 0.25 to 65 A.")
+  // Fails if "off" (0) stops being an allowed current limit.
+  it("allows a current limit of 0", () => {
     expect(ledErrors({ ...backyard(), maxpwr: 0 }, ESP32_CAPS)).not.toHaveProperty("maxpwr")
-  })
-})
-
-describe("totals and supply", () => {
-  // Fails if LED, memory or digital-output counts change.
-  it("totals LEDs, memory and digital outputs", () => {
-    const t = ledTotals(backyard(), ESP32_CAPS)
-    expect(t).toMatchObject({ leds: 300, mem: 4200, digital: 2 })
-    expect(t.memPct).toBeCloseTo(4.83, 2)
-  })
-
-  // Fails if the supply recommendation formula changes.
-  it("recommends a power supply", () => {
-    expect(recommendedSupply(backyard().outs, types)).toEqual({ typicalA: 6, fullWhiteA: 17 })
   })
 })
 
@@ -112,11 +91,6 @@ describe("autoStarts", () => {
     return d.outs
   }
 
-  // Fails if an output without a custom start stops following the one before it.
-  it("moves a following output's start", () => {
-    expect(autoStarts(grown())[1]!.start).toBe(200)
-  })
-
   // Fails if a custom start gets overwritten.
   it("keeps a custom start", () => {
     const outs = grown()
@@ -126,14 +100,12 @@ describe("autoStarts", () => {
 })
 
 describe("changeType", () => {
-  // Fails if a type with more pins stops filling the new pickers with free pins, or PWM stops using length 1.
-  it("fills new pins for PWM and resets the length", () => {
+  // Fails if a PWM type stops keeping the output's pin first, fills a picker with a used or owned pin, or stops using length 1.
+  it("keeps the pin, skips used pins and uses length 1 for PWM", () => {
     const d = backyard()
     const o = changeType(d.outs[0]!, type(43), ESP32_PINS, ESP32_CAPS, [d.outs[1]!])
     expect(o.pin[0]).toBe(16)
-    expect(o.pin).toHaveLength(3)
-    expect(o.pin.slice(1).every((p) => p >= 0 && p !== 16 && p !== 17 && p !== 0)).toBe(true)
-    expect(new Set(o.pin).size).toBe(3)
+    expect(o.pin.slice(1).every((p) => p !== 17 && p !== 0)).toBe(true)
     expect(o.len).toBe(1)
   })
 

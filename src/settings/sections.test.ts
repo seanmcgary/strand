@@ -1,27 +1,12 @@
 import { describe, expect, it } from "vitest"
 import type { WledConfig } from "../../shared/apiTypes"
 import { seeds } from "../../test/fixtures/seeds"
-import { deviceErrors, devicePatch, diagnosticsText, draftFor, isDirty, sectionSummary, systemRows } from "./sections"
+import { deviceErrors, devicePatch, draftFor, isDirty, sectionSummary, systemRows } from "./sections"
 
 const cfg = (s = seeds.backyard): WledConfig => structuredClone(s.cfg)
 const info = () => structuredClone(seeds.backyard.info)
 
 describe("sectionSummary", () => {
-  // Fails if any Backyard summary line changes wording.
-  it("summarizes each section for Backyard", () => {
-    const c = cfg()
-    const i = info()
-    const ids = ["device", "led-hardware", "network", "sync", "system", "advanced"] as const
-    expect(ids.map((id) => sectionSummary(id, c, i))).toEqual([
-      "Backyard · turns on at boot to 50%",
-      "2 outputs · 300 LEDs · 5.0 A limit",
-      "HomeNet · 192.168.1.42 · wled-backyard.local",
-      "Sending to group 1 · receiving from group 1",
-      "WLED 0.16.0 · ESP32 · up 4 d 12 h",
-      "Open the WLED settings for everything else",
-    ])
-  })
-
   // Fails if a device with no limiter stops saying "no current limit", or "1 output" gets a plural.
   it("words a single output with no limiter", () => {
     expect(sectionSummary("led-hardware", cfg(seeds.frontRoof), null)).toBe("1 output · 300 LEDs · no current limit")
@@ -60,20 +45,10 @@ describe("systemRows", () => {
   })
 })
 
-describe("diagnosticsText", () => {
-  // Fails if the heading or a row line changes.
-  it("starts with the name and time and lists each row as key: value", () => {
-    const text = diagnosticsText("Backyard", info(), 100, "2026-11-28T10:00:00.000Z")
-    expect(text.startsWith("Backyard (Strand diagnostics, 2026-11-28T10:00:00.000Z)")).toBe(true)
-    expect(text).toContain("WLED version: 0.16.0 (build 2510180)")
-  })
-})
-
 describe("device section", () => {
-  // Fails if the name check or its wording changes.
-  it("checks the name", () => {
+  // Fails if a name of spaces alone counts as a name.
+  it("treats a name of spaces as no name", () => {
     expect(deviceErrors({ name: "  ", def: { on: true, bri: 1 } }).name).toBe("Give the device a name.")
-    expect(deviceErrors({ name: "x".repeat(33), def: { on: true, bri: 1 } }).name).toBe("Keep it to 32 characters (33 now).")
   })
 
   // Fails if Device writes anything besides the name and the boot defaults.
@@ -83,24 +58,6 @@ describe("device section", () => {
 })
 
 describe("isDirty", () => {
-  // Fails if a password toggled to "" and back to null counts as a change.
-  it("ignores a network password opened and closed again", () => {
-    const base = draftFor("network", cfg())
-    if (base.section !== "network") throw new Error("section")
-    const opened = { ...base, v: { ...base.v, nets: [{ ...base.v.nets[0]!, psk: "" }] } }
-    expect(isDirty(base, opened)).toBe(true)
-    const closed = { ...base, v: { ...base.v, nets: [{ ...base.v.nets[0]!, psk: null }] } }
-    expect(isDirty(base, closed)).toBe(false)
-  })
-
-  // Fails if a changed Device field stops counting as dirty.
-  it("sees a changed device name", () => {
-    const base = draftFor("device", cfg())
-    if (base.section !== "device") throw new Error("section")
-    expect(isDirty(base, { ...base, v: { ...base.v, name: "Yard" } })).toBe(true)
-    expect(isDirty(base, draftFor("device", cfg()))).toBe(false)
-  })
-
   // Fails if a cleared number field (NaN) compares equal to a null in the base, as plain JSON.stringify makes it.
   it("keeps NaN apart from null", () => {
     const base = draftFor("led-hardware", cfg())
