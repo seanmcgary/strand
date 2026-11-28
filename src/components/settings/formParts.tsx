@@ -105,55 +105,67 @@ const CONSEQUENCES = {
   reboot: { variant: "info", icon: "rotate-cw", label: "After reboot", tip: "Saved now, but only takes effect the next time the device restarts." },
 } as const
 
-let consequenceCount = 0
+let tipCount = 0
 /** The event Radix sends on `document` when any tooltip opens; every other open tooltip closes. */
 const TOOLTIP_OPEN = "tooltip.open"
 
-interface ConsequenceProps {
-  kind: keyof typeof CONSEQUENCES
+export interface TipBadgeProps {
+  /** What the badge means: the tooltip, and the screen reader's description. */
+  tip: string
+  className: string
+  children: ReactNode
+  /** A button that does something on click; else a focusable span that only explains. */
+  asButton?: boolean
+  onClick?: () => void
+  /** The badge's id. Its description's id is `<id>-tip`. */
+  id?: string
 }
 
-interface ConsequenceState {
+interface TipBadgeState {
   tipId: string
   open: boolean
   setOpen: (v: boolean) => void
 }
 
-interface ConsequenceHandlers {
+interface TipBadgeHandlers {
   onKeyDown: (e: KeyboardEvent<HTMLElement>) => void
   onOpenChange: (open: boolean) => void
 }
 
-function ConsequenceView({ kind, tipId, open, onKeyDown, onOpenChange }: ConsequenceProps & ConsequenceState & ConsequenceHandlers) {
-  const c = CONSEQUENCES[kind]
+function TipBadgeView({ tip, className, children, asButton, onClick, id, tipId, open, onKeyDown, onOpenChange }: TipBadgeProps & TipBadgeState & TipBadgeHandlers) {
   return (
     <>
       <Tooltip open={open} onOpenChange={onOpenChange}>
         <TooltipTrigger asChild>
-          <span tabIndex={0} aria-describedby={tipId} className={badgeClass(c.variant, "cursor-help")} onKeyDown={onKeyDown}>
-            <Icon name={c.icon} />
-            {c.label}
-          </span>
+          {asButton ? (
+            <button type="button" id={id} aria-describedby={tipId} className={className} onKeyDown={onKeyDown} onClick={onClick}>
+              {children}
+            </button>
+          ) : (
+            <span id={id} tabIndex={0} aria-describedby={tipId} className={className} onKeyDown={onKeyDown}>
+              {children}
+            </span>
+          )}
         </TooltipTrigger>
-        <TooltipContent>{c.tip}</TooltipContent>
+        <TooltipContent>{tip}</TooltipContent>
       </Tooltip>
       <span id={tipId} className="sr-only">
-        {c.tip}
+        {tip}
       </span>
     </>
   )
 }
 
 /**
- * The "Reconnects" or "After reboot" badge next to a field's label. Hover or focus shows what it means.
+ * A badge whose tooltip says what it means. Hover or focus shows the tip.
  * The tip stays open while the badge has focus: Tab onto a badge below the fold scrolls the page
  * (smoothly, for up to a second), and Radix closes a tooltip whose trigger scrolls. Escape, blur
  * and another tooltip opening close it, so one tip shows at a time.
  */
-export const Consequence = compose<ConsequenceProps & ConsequenceState & ConsequenceHandlers, ConsequenceProps>(
-  withState("tipId", "setTipId", () => `consequence-${++consequenceCount}`),
+export const TipBadge = compose<TipBadgeProps & TipBadgeState & TipBadgeHandlers, TipBadgeProps>(
+  withState("tipId", "setTipId", (p: TipBadgeProps) => (p.id ? `${p.id}-tip` : `tip-badge-${++tipCount}`)),
   withState("open", "setOpen", false),
-  withHandlers<ConsequenceProps & ConsequenceState, ConsequenceHandlers>({
+  withHandlers<TipBadgeProps & TipBadgeState, TipBadgeHandlers>({
     onKeyDown: (p) => (e: KeyboardEvent<HTMLElement>) => {
       if (e.key === "Escape" && p.open) p.setOpen(false)
     },
@@ -164,7 +176,7 @@ export const Consequence = compose<ConsequenceProps & ConsequenceState & Consequ
       p.setOpen(open)
     },
   }),
-  lifecycle<ConsequenceProps & ConsequenceState & ConsequenceHandlers, Record<string, never>, { onOtherOpen?: () => void }>({
+  lifecycle<TipBadgeProps & TipBadgeState & TipBadgeHandlers, Record<string, never>, { onOtherOpen?: () => void }>({
     // This badge's own open sends the event too, before it opens, so the close here does not undo it.
     componentDidMount() {
       this.onOtherOpen = () => this.props.setOpen(false)
@@ -174,7 +186,18 @@ export const Consequence = compose<ConsequenceProps & ConsequenceState & Consequ
       if (this.onOtherOpen) document.removeEventListener(TOOLTIP_OPEN, this.onOtherOpen)
     },
   }),
-)(ConsequenceView)
+)(TipBadgeView)
+
+/** The "Reconnects" or "After reboot" badge next to a field's label. */
+export function Consequence({ kind }: { kind: keyof typeof CONSEQUENCES }) {
+  const c = CONSEQUENCES[kind]
+  return (
+    <TipBadge tip={c.tip} className={badgeClass(c.variant, "cursor-help")}>
+      <Icon name={c.icon} />
+      {c.label}
+    </TipBadge>
+  )
+}
 
 export interface DisclosureProps {
   open: boolean

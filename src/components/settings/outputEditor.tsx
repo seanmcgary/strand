@@ -1,9 +1,8 @@
 import type { Capabilities, PinInfo } from "../../../shared/apiTypes"
-import { Disclosure, Field, NativeSelect, SwitchRow, type SelectGroup } from "@/components/settings/formParts"
+import { Disclosure, Field, NativeSelect, SwitchRow, TipBadge, type SelectGroup } from "@/components/settings/formParts"
 import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icon"
 import { Switch } from "@/components/ui/switch"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { INPUT } from "@/lib/dialogStyles"
 import { cn, describedBy } from "@/lib/utils"
 import {
@@ -233,23 +232,13 @@ export function OutputEditor({ i, draft, caps, pins, errors, totals, disabled, o
 /** The chip next to a pin picker when the chosen pin is a boot or strapping pin. */
 function PinWarning({ id, boot }: { id: string; boot: boolean }) {
   return (
-    <>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span
-            tabIndex={0}
-            aria-describedby={id}
-            className="inline-flex cursor-help items-center gap-1 rounded text-xs text-warning focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Icon name="triangle-alert" className="size-3.5" />
-            {boot ? "Boot pin" : "Strapping pin"}
-          </span>
-        </TooltipTrigger>
-        <TooltipContent>{BOOT_WARNING}</TooltipContent>
-      </Tooltip>
-      <span id={id} className="sr-only">
-        {BOOT_WARNING}
-      </span>
-    </>
+    <TipBadge
+      id={id}
+      tip={BOOT_WARNING}
+      className="inline-flex cursor-help items-center gap-1 rounded text-xs text-warning focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <Icon name="triangle-alert" className="size-3.5" />
+      {boot ? "Boot pin" : "Strapping pin"}
+    </TipBadge>
   )
 }

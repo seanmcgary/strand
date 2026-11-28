@@ -5,7 +5,7 @@ import { Icon } from "@/components/ui/icon"
 import { BACK_LINK } from "@/components/ui/buttonClass"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { TipBadge } from "@/components/settings/formParts"
 import { cn, relativeTime } from "@/lib/utils"
 import type { DevicePower } from "@/store/slices/devicePage"
 
@@ -42,26 +42,16 @@ const UNLOCK_TIP = "Enter the PIN to unlock settings for 15 minutes"
 
 function UnlockBadge({ onUnlock }: { onUnlock: () => void }) {
   return (
-    <>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            id={UNLOCK_BADGE_ID}
-            className={badgeClass("info", "cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}
-            aria-describedby={`${UNLOCK_BADGE_ID}-tip`}
-            onClick={onUnlock}
-          >
-            <Icon name="lock" />
-            Settings locked
-          </button>
-        </TooltipTrigger>
-        <TooltipContent>{UNLOCK_TIP}</TooltipContent>
-      </Tooltip>
-      <span id={`${UNLOCK_BADGE_ID}-tip`} className="sr-only">
-        {UNLOCK_TIP}
-      </span>
-    </>
+    <TipBadge
+      asButton
+      id={UNLOCK_BADGE_ID}
+      tip={UNLOCK_TIP}
+      className={badgeClass("info", "cursor-pointer hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}
+      onClick={onUnlock}
+    >
+      <Icon name="lock" />
+      Settings locked
+    </TipBadge>
   )
 }
 
