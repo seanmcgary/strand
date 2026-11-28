@@ -486,6 +486,7 @@ function formSections(props: Props): Partial<Record<SectionId, ReactNode>> {
           saving={form.saving}
           disabled={form.saving || !isOnline(props)}
           blockedReason={blockedReason(props)}
+          wide={props.wide}
           onChange={props.onLedChange}
           onSave={props.onLedSave}
           onDiscard={() => props.formDiscarded()}

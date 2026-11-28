@@ -45,8 +45,6 @@ const MEMORY_BLOCKED = "Too much LED memory: reduce the LED count to save."
 const MEMORY_ALERT = "These outputs need more memory than this chip has. Use fewer LEDs or a type with fewer color channels."
 /** The digits a Power supply value may have: a number with one `.` or `,`. */
 const AMPS = /^\s*\d*([.,]\d*)?\s*$/
-/** The outputs open inline at this width; below it an output opens in a sheet. */
-const WIDE = "(min-width: 900px)"
 
 export interface LedSectionProps {
   draft: LedDraft
@@ -62,6 +60,8 @@ export interface LedSectionProps {
   disabled: boolean
   /** Why Save waits, while the device is offline or rebooting. */
   blockedReason?: string
+  /** At least 900 px wide: outputs open inline, else in a sheet. */
+  wide: boolean
   onChange: (draft: LedDraft) => void
   /** Sends the draft. The section asks first when the outputs changed. */
   onSave: () => void
@@ -83,9 +83,6 @@ interface LocalProps {
   /** The Save button that opened the confirm dialog. */
   saveFrom: HTMLElement | null
   setSaveFrom: (v: HTMLElement | null) => void
-  /** At least 900 px wide: outputs open inline, else in a sheet. */
-  wide: boolean
-  setWide: (v: boolean) => void
   /** The outputs open inline, by key. */
   open: Record<string, boolean>
   setOpen: (v: Record<string, boolean>) => void
@@ -379,7 +376,6 @@ export const LedSection = compose<Props, LedSectionProps>(
   withState("advancedOpen", "setAdvancedOpen", false),
   withState("confirm", "setConfirm", null),
   withState("saveFrom", "setSaveFrom", null),
-  withState("wide", "setWide", () => !!globalThis.matchMedia?.(WIDE).matches),
   withState("open", "setOpen", {}),
   withState("skipOpen", "setSkipOpen", {}),
   withState("sheetKey", "setSheetKey", null),
@@ -449,17 +445,7 @@ export const LedSection = compose<Props, LedSectionProps>(
       p.setSkipOpen({ ...p.skipOpen, [key]: !p.skipOpen[key] })
     },
   }),
-  lifecycle<Props, Record<string, never>, { stop?: () => void }>({
-    componentDidMount() {
-      const mq = globalThis.matchMedia?.(WIDE)
-      if (!mq) return
-      const on = (e: MediaQueryListEvent) => this.props.setWide(e.matches)
-      mq.addEventListener("change", on)
-      this.stop = () => mq.removeEventListener("change", on)
-    },
-    componentWillUnmount() {
-      this.stop?.()
-    },
+  lifecycle<Props, Record<string, never>>({
     // A save gives the form a new base: the field shows the saved limit as the device has it, and the outputs close.
     componentDidUpdate(prev) {
       // Inline, the removed output's header is gone now. The sheet moves focus when it closes.
