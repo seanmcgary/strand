@@ -6,6 +6,7 @@ const BASE =
 
 const VARIANTS = {
   default: "border-transparent bg-primary text-primary-foreground",
+  outline: "text-muted-foreground",
   info: "border-border bg-muted text-muted-foreground",
   warning: "border-warning/40 bg-warning-muted text-warning",
   danger: "border-danger/40 bg-danger/10 text-danger",

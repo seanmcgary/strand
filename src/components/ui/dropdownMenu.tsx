@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react"
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui"
 import { compose, withState } from "recompose"
+import { Icon } from "@/components/ui/icon"
 import { cn } from "@/lib/utils"
 
 function DropdownMenu(props: ComponentProps<typeof DropdownMenuPrimitive.Root>) {
@@ -83,4 +84,36 @@ const DropdownMenuItem = compose<ItemProps & ItemState, ItemProps>(
   withState("reasonId", "setReasonId", () => `menu-item-reason-${++reasonCount}`),
 )(DropdownMenuItemView)
 
-export { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem }
+function DropdownMenuLabel({ className, ...props }: ComponentProps<typeof DropdownMenuPrimitive.Label>) {
+  return <DropdownMenuPrimitive.Label data-slot="dropdown-menu-label" className={cn("px-2 py-1.5 text-xs font-medium text-muted-foreground", className)} {...props} />
+}
+
+function DropdownMenuRadioGroup(props: ComponentProps<typeof DropdownMenuPrimitive.RadioGroup>) {
+  return <DropdownMenuPrimitive.RadioGroup data-slot="dropdown-menu-radio-group" {...props} />
+}
+
+const MENU_RADIO_ITEM =
+  "relative flex w-full cursor-default select-none items-center gap-2 rounded-sm py-2 pl-8 pr-2 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent data-[highlighted]:bg-accent [&_svg]:size-4"
+
+function DropdownMenuRadioItem({ className, children, ...props }: ComponentProps<typeof DropdownMenuPrimitive.RadioItem>) {
+  return (
+    <DropdownMenuPrimitive.RadioItem data-slot="dropdown-menu-radio-item" className={cn(MENU_RADIO_ITEM, className)} {...props}>
+      <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
+        <DropdownMenuPrimitive.ItemIndicator>
+          <Icon name="check" />
+        </DropdownMenuPrimitive.ItemIndicator>
+      </span>
+      {children}
+    </DropdownMenuPrimitive.RadioItem>
+  )
+}
+
+export {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+}

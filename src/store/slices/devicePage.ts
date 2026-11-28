@@ -49,6 +49,9 @@ export const loadDeviceState = createApiThunk("devicePage/loadState", (id: strin
 export const loadInfo = createApiThunk("devicePage/loadInfo", (id: string) => api.getInfo(id))
 export const loadPending = createApiThunk("devicePage/loadPending", (id: string) => api.getPendingReboot(id))
 const sendPower = createApiThunk("devicePage/patchState", ({ id, on }: { id: string; on: boolean }) => api.patchState(id, { on }))
+const sendBrightness = createApiThunk("devicePage/patchBrightness", ({ id, bri }: { id: string; bri: number }) =>
+  api.patchState(id, { bri, on: true }),
+)
 const sendReboot = createApiThunk("devicePage/reboot", (id: string) => api.reboot(id))
 
 export const devicePageSlice = createSlice({
@@ -68,6 +71,10 @@ export const devicePageSlice = createSlice({
       entry(state, action.meta.arg).state = power(action.payload)
     })
     .addCase(sendPower.fulfilled, (state, action) => {
+      const next = power(action.payload)
+      if (next) entry(state, action.meta.arg.id).state = next
+    })
+    .addCase(sendBrightness.fulfilled, (state, action) => {
       const next = power(action.payload)
       if (next) entry(state, action.meta.arg.id).state = next
     })
@@ -103,6 +110,22 @@ export const setPower =
     if (before) dispatch(adoptView({ id, view: { ...before, on } }))
     const res = await dispatch(sendPower({ id, on }))
     if (!sendPower.rejected.match(res)) return
+    dispatch(powerSet({ id, state: prev }))
+    const now = getState().lights.devices[id]?.view
+    if (before && now) dispatch(adoptView({ id, view: { ...now, on: before.on, bri: before.bri } }))
+    dispatch(toast("error", "Couldn't change the lights", res.payload?.message ?? ""))
+  }
+
+/** Sets the brightness and turns the lights on, at once; on an error, restores the card and the lights view and toasts. */
+export const setBrightness =
+  ({ id, bri }: { id: string; bri: number }): Thunk<Promise<void>> =>
+  async (dispatch, getState) => {
+    const prev = getState().devicePage.byId[id]?.state ?? null
+    const before = getState().lights.devices[id]?.view
+    dispatch(powerSet({ id, state: { on: true, bri } }))
+    if (before) dispatch(adoptView({ id, view: { ...before, on: true, bri } }))
+    const res = await dispatch(sendBrightness({ id, bri }))
+    if (!sendBrightness.rejected.match(res)) return
     dispatch(powerSet({ id, state: prev }))
     const now = getState().lights.devices[id]?.view
     if (before && now) dispatch(adoptView({ id, view: { ...now, on: before.on, bri: before.bri } }))

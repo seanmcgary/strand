@@ -1,4 +1,6 @@
+import type { ReactNode } from "react"
 import { Link } from "react-router-dom"
+import { ThemeMenu } from "@/components/themeMenu"
 import { Toaster } from "@/components/ui/toaster"
 import type { ToastItem } from "@/store/slices/toasts"
 
@@ -17,8 +19,8 @@ export function StrandMark({ className = "h-3 w-10" }: { className?: string }) {
   )
 }
 
-/** The sticky app bar with the logo link home, and the toast stack. */
-export function AppHeader({ toasts }: { toasts: ToastItem[] }) {
+/** The sticky app bar with the logo link home, the page's actions, the theme menu, and the toast stack. */
+export function AppHeader({ toasts, actions }: { toasts: ToastItem[]; actions?: ReactNode }) {
   return (
     <>
       <header className="sticky top-[env(safe-area-inset-top,0px)] z-40 border-b bg-background/90 backdrop-blur supports-[backdrop-filter]:bg-background/75">
@@ -30,6 +32,10 @@ export function AppHeader({ toasts }: { toasts: ToastItem[] }) {
             <StrandMark />
             <span className="text-[15px] font-semibold tracking-tight">Strand</span>
           </Link>
+          <div className="ml-auto flex items-center gap-1.5">
+            {actions}
+            <ThemeMenu />
+          </div>
         </div>
       </header>
       <Toaster items={toasts} />

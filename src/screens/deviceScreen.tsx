@@ -6,18 +6,18 @@ import { connect } from "react-redux"
 import { Link } from "react-router-dom"
 import { compose, lifecycle, withHandlers, withState } from "recompose"
 import type { Device, StrandView } from "../../shared/apiTypes"
-import { AppHeader, GUTTER } from "@/components/appHeader"
+import { AppHeader } from "@/components/appHeader"
+import { page } from "@/lib/pageLayout"
 import { DeviceBanners } from "@/components/device/deviceBanners"
+import { DevicesLoadError } from "@/components/devices/deviceCard"
 import { DeviceHeader } from "@/components/device/deviceHeader"
 import { SettingsPanel } from "@/components/device/settingsPanel"
 import { LightsTab } from "@/components/lights/lightsTab"
 import { PresetsTab } from "@/components/presets/presetsTab"
-import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icon"
 import type { IconName } from "@/components/ui/iconPaths"
 import { Skeleton } from "@/components/ui/skeleton"
 import { CARD } from "@/lib/dialogStyles"
-import { cn } from "@/lib/utils"
 import { withActions } from "@/lib/withActions"
 import { withRouter, type RouterProps } from "@/lib/withRouter"
 import type { RootState } from "@/store"
@@ -80,9 +80,6 @@ const TABS_TRIGGER =
   "inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 aria-selected:bg-background aria-selected:text-foreground aria-selected:shadow [&_svg]:hidden sm:[&_svg]:block"
 const OUTLINE_LINK =
   "inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-md border border-input bg-transparent px-4 py-2 text-sm font-medium shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-
-/** The design's page container. */
-const page = (pt: string, extra = "") => cn("mx-auto w-full max-w-6xl pb-28", pt, GUTTER, extra)
 
 const tabId = (tab: Tab) => `device-tab-${tab}`
 const panelId = (tab: Tab) => `device-panel-${tab}`
@@ -205,14 +202,7 @@ export function DeviceScreenView(props: Props) {
   if (!device && props.devicesStatus === "error") {
     body = (
       <main className={page("pt-10")}>
-        <div className={`${CARD} flex flex-col items-center gap-3 px-6 py-12 text-center`}>
-          <Icon name="triangle-alert" className="size-5 text-danger" />
-          <p className="font-medium">Couldn&apos;t load your devices</p>
-          <p className="max-w-sm text-sm text-muted-foreground">{props.devicesError?.message ?? ""}</p>
-          <Button type="button" variant="outline" size="sm" leadingIcon="rotate-cw" onClick={() => props.fetchDevices()}>
-            Try again
-          </Button>
-        </div>
+        <DevicesLoadError message={props.devicesError?.message ?? ""} onRetry={() => props.fetchDevices()} />
       </main>
     )
   } else if (!device && props.devicesStatus !== "ok") {
