@@ -22,7 +22,7 @@ const meta = {
     disabled: false,
     offline: false,
     onChange: noop,
-    onSave: noop,
+    onSave: (after) => console.info(`onSave(${after})`),
     onDiscard: noop,
     onScan: () => Promise.resolve(seeds.backyard.networks),
   },
@@ -57,3 +57,9 @@ export const NeverOpenAccessPoint: Story = { args: { draft: { ...base, ap: { ...
 export const Offline: Story = { args: { draft: { ...base, mdns: "patio" }, dirty: true, disabled: true, offline: true } }
 
 export const Saving: Story = { args: { draft: { ...base, mdns: "patio" }, dirty: true, saving: true, disabled: true } }
+
+/** Save opens "These changes apply after a reboot": a new hostname needs a restart. */
+export const RebootSave: Story = { args: { draft: { ...base, mdns: "porch" }, dirty: true } }
+
+/** Save & reconnect… opens "Save and reconnect?", which names the access point as it is now (WLED-AP). */
+export const ReconnectSave: Story = { args: { draft: { ...base, ap: { ...base.ap, ssid: "Backyard-AP" } }, dirty: true } }

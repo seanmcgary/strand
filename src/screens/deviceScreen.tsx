@@ -722,20 +722,22 @@ export default compose<Props, Record<string, never>>(
     onNetChange: (p) => (draft: NetDraft) => {
       p.draftChanged({ section: "network", v: draft })
     },
-    // The reconnect view names the address the device had, and the access point it opens if the new settings fail.
+    // The reconnect view names the address the device had, and the access point it opens if the new settings fail:
+    // the one in the config being saved, since the device restarts with it.
     onNetSave: (p) => (after: SaveAfter) => {
       const form = p.form
       if (form?.draft.section !== "network" || form.base.section !== "network") return
       const base = form.base.v
+      const patch = netPatch(form.draft.v)
       p.saveSection({
         deviceId: p.id,
         section: "network",
         label: "Network settings",
-        patch: netPatch(form.draft.v),
+        patch,
         after,
         target: reconnectTarget(base, form.draft.v),
         oldIp: p.entry.info?.ip || p.device?.lastIp || "",
-        apName: base.ap.ssid,
+        apName: patch.ap?.ssid ?? base.ap.ssid,
       })
     },
     onNetScan: (p) => async () => {

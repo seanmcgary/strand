@@ -198,10 +198,11 @@ const nameOf = (state: Root, id: string) => state.devices.list.find((d) => d.id 
 
 /**
  * Polls the info every 2 s, from 2 s on, until the device answers again, and
- * gives up after 45 s. An answer counts as back after a poll saw the device
- * down, after 6 s, or when its uptime started after the poll began (a reboot
- * fast enough that no poll saw it down). The poll ends when `reconnect` is
- * replaced: Done, Keep waiting, or another device's reconnect.
+ * gives up after 45 s, checked before each request and after each failed one.
+ * An answer counts as back after a poll saw the device down, after 6 s, or
+ * when its uptime started after the poll began (a reboot fast enough that no
+ * poll saw it down). The poll also ends when `reconnect` is replaced, as by
+ * another device's reconnect.
  */
 const pollReconnect =
   (rc: Reconnect): Thunk<void> =>
@@ -211,12 +212,14 @@ const pollReconnect =
       const now = getState().settings.reconnect
       return !!now && now.deviceId === rc.deviceId && now.started === rc.started && now.phase === "reconnecting"
     }
+    /** Shows "lost" once the 45 s are up. Returns whether it did. */
+    const gaveUp = () => {
+      if (Date.now() - rc.started <= RECONNECT_GIVE_UP_MS) return false
+      dispatch(reconnectSet({ ...rc, seenDown, phase: "lost" }))
+      return true
+    }
     const tick = async () => {
-      if (!current()) return
-      if (Date.now() - rc.started > RECONNECT_GIVE_UP_MS) {
-        dispatch(reconnectSet({ ...rc, seenDown, phase: "lost" }))
-        return
-      }
+      if (!current() || gaveUp()) return
       const res = await dispatch(pollInfo(rc.deviceId))
       if (!current()) return
       if (pollInfo.fulfilled.match(res)) {
@@ -230,6 +233,8 @@ const pollReconnect =
           return
         }
       } else seenDown = true
+      // A request can wait out the server's device timeout: the limit holds after it too.
+      if (gaveUp()) return
       setTimeout(tick, RECONNECT_POLL_MS)
     }
     setTimeout(tick, RECONNECT_POLL_MS)
