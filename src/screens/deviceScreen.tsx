@@ -41,7 +41,7 @@ import {
   setPower,
   type DevicePageEntry,
 } from "@/store/slices/devicePage"
-import { fetchDevices, removeDevice } from "@/store/slices/devices"
+import { DEVICE_LIST_REFRESH_MS, fetchDevices, removeDevice } from "@/store/slices/devices"
 import {
   editStrand,
   flashLed,
@@ -132,8 +132,6 @@ function tabPath(id: string, tab: Tab): string {
 
 /** The settings split view starts at this width (the design's `S.desktop`). */
 const WIDE = "(min-width: 900px)"
-/** How often the device list is read again while Settings is open, so a device that drops or comes back shows it. */
-const REFRESH_MS = 15_000
 
 /** The open tab: Settings under `/settings`, Presets for `?tab=presets`, else Lights. */
 function tabOf(location: { pathname: string; search: string }): Tab {
@@ -857,7 +855,7 @@ export default compose<Props, Record<string, never>>(
       syncLoads(this.props, null)
       syncSettings(this.props, null)
       syncPeerLoads(this.props, null)
-      this.timer = tabOf(this.props.location) === "settings" ? setInterval(() => this.props.fetchDevices(), REFRESH_MS) : undefined
+      this.timer = tabOf(this.props.location) === "settings" ? setInterval(() => this.props.fetchDevices(), DEVICE_LIST_REFRESH_MS) : undefined
       const mq = globalThis.matchMedia?.(WIDE)
       if (!mq) return
       const on = (e: MediaQueryListEvent) => this.props.setWide(e.matches)
@@ -891,7 +889,7 @@ export default compose<Props, Record<string, never>>(
       syncSettings(this.props, prev)
       syncPeerLoads(this.props, prev)
       const settingsOpen = tabOf(this.props.location) === "settings"
-      if (settingsOpen && !this.timer) this.timer = setInterval(() => this.props.fetchDevices(), REFRESH_MS)
+      if (settingsOpen && !this.timer) this.timer = setInterval(() => this.props.fetchDevices(), DEVICE_LIST_REFRESH_MS)
       if (!settingsOpen && this.timer) {
         clearInterval(this.timer)
         this.timer = undefined

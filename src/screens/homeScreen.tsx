@@ -17,11 +17,9 @@ import { withActions } from "@/lib/withActions"
 import type { RootState } from "@/store"
 import type { ThunkError } from "@/store/createApiThunk"
 import { loadDeviceState, retryDevice, setBrightness, setPower, type DevicePower } from "@/store/slices/devicePage"
-import { fetchDevices } from "@/store/slices/devices"
+import { DEVICE_LIST_REFRESH_MS, fetchDevices } from "@/store/slices/devices"
 import type { ToastItem } from "@/store/slices/toasts"
 
-/** How often the list is read again, so a device that goes offline or comes back shows without a reload. */
-const REFRESH_MS = 15_000
 
 interface StateProps {
   devices: Device[]
@@ -207,7 +205,7 @@ export default compose<Props, Record<string, never>>(
   lifecycle<Props, Record<string, never>, { timer?: ReturnType<typeof setInterval> }>({
     componentDidMount() {
       this.props.fetchDevices()
-      this.timer = setInterval(() => this.props.fetchDevices(), REFRESH_MS)
+      this.timer = setInterval(() => this.props.fetchDevices(), DEVICE_LIST_REFRESH_MS)
       loadNewlyOnline(this.props, null)
     },
     componentDidUpdate(prev) {

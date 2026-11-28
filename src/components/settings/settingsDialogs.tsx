@@ -1,5 +1,5 @@
 import type { WifiNetwork } from "../../../shared/apiTypes"
-import { DialogShell, Spinner } from "@/components/dialogShell"
+import { CancelButton, DialogShell, Spinner } from "@/components/dialogShell"
 import { SignalBars } from "@/components/settings/formParts"
 import { Button } from "@/components/ui/button"
 import { DialogFooter } from "@/components/ui/dialog"
@@ -27,9 +27,7 @@ export function LeaveDialog({ onKeep, onDiscard, returnFocus }: LeaveDialogProps
       onClose={onKeep}
     >
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={onKeep}>
-          Keep editing
-        </Button>
+        <CancelButton label="Keep editing" />
         <Button type="button" variant="destructive" onClick={onDiscard}>
           Discard changes
         </Button>
@@ -60,9 +58,7 @@ export function RemoveDialog({ name, busy, onCancel, onRemove, returnFocus }: Re
       onClose={onCancel}
     >
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
-        </Button>
+        <CancelButton />
         <Button type="button" variant="destructive" disabled={busy} onClick={onRemove}>
           {busy ? <Spinner /> : null}
           Remove
@@ -132,9 +128,7 @@ export function ConfirmLedDialog({ lines, onKeep, onSave, returnFocus }: Confirm
       </ul>
       <p className="text-[13px] text-muted-foreground">No reboot needed. The lights may blink once.</p>
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={onKeep}>
-          Keep editing
-        </Button>
+        <CancelButton label="Keep editing" />
         <Button type="button" onClick={onSave}>
           Save outputs
         </Button>
@@ -164,9 +158,7 @@ export function ConfirmReconnectDialog({ apName, onCancel, onSave, returnFocus }
       onClose={onCancel}
     >
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
-        </Button>
+        <CancelButton />
         <Button type="button" onClick={onSave}>
           Save &amp; reconnect
         </Button>
@@ -196,9 +188,7 @@ export function ConfirmRebootSaveDialog({ onCancel, onSave, onSaveAndReboot, ret
       onClose={onCancel}
     >
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
-        </Button>
+        <CancelButton />
         <Button type="button" variant="secondary" onClick={onSave}>
           Save
         </Button>

@@ -19,6 +19,9 @@ export interface DevicesState {
 
 const initialState: DevicesState = { list: [], status: "idle", error: null, discovery: { status: "idle", list: [], error: null, requestId: null } }
 
+/** How often a screen that shows devices' online state reads the list again, so a device that drops or comes back shows without a reload. */
+export const DEVICE_LIST_REFRESH_MS = 15_000
+
 export const fetchDevices = createApiThunk<void, Device[]>("devices/fetch", () => api.listDevices())
 
 export const discover = createApiThunk<void, DiscoveredDevice[]>("devices/discover", () => api.discover())

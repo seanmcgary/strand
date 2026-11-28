@@ -63,10 +63,11 @@ export function Spinner() {
   return <Icon name="loader-circle" className="motion-safe:animate-spin" />
 }
 
-export const CancelButton = () => (
+/** Closes the dialog through its `onClose`. */
+export const CancelButton = ({ label = "Cancel" }: { label?: string }) => (
   <DialogClose asChild>
     <Button type="button" variant="outline">
-      Cancel
+      {label}
     </Button>
   </DialogClose>
 )

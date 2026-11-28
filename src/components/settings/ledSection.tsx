@@ -1,6 +1,6 @@
 import { compose, lifecycle, withHandlers, withState } from "recompose"
 import type { Capabilities, Device, PinInfo, WledInfo } from "../../../shared/apiTypes"
-import { Disclosure, Field, SaveBar, SectionHead, SettingsCard, SwitchRow } from "@/components/settings/formParts"
+import { Disclosure, Field, SaveBar, SectionHead, SettingsCard, SwitchRow, WARN_MSG } from "@/components/settings/formParts"
 import { OutputEditor } from "@/components/settings/outputEditor"
 import { ConfirmLedDialog } from "@/components/settings/settingsDialogs"
 import { LoadErrorCard, OfflineSection, PANEL_CENTER, SectionSkeleton } from "@/components/settings/settingsView"
@@ -36,7 +36,6 @@ const STAT_LABEL = "text-xs font-medium uppercase tracking-wider text-muted-fore
 const STAT_VALUE = "text-lg font-semibold leading-tight tabular-nums"
 const STAT_NOTE = "text-xs text-muted-foreground"
 const SUBTLE_BOX = "rounded-md border bg-muted/40 p-3"
-const WARN_MSG = "flex items-start gap-2 text-[13px] text-warning"
 /** Above this the Power supply field warns about the wiring. */
 const HIGH_CURRENT_MA = 7200
 /** The limit the switch turns on with when there is no earlier limit and no recommendation. */

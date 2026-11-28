@@ -5,7 +5,7 @@ import { Icon } from "@/components/ui/icon"
 import { Switch } from "@/components/ui/switch"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { INPUT } from "@/lib/dialogStyles"
-import { cn } from "@/lib/utils"
+import { cn, describedBy } from "@/lib/utils"
 import {
   BOOT_WARNING,
   COLOR_ORDERS,
@@ -30,8 +30,6 @@ const WS2815_MA = 12
 /** A whole number field's value: the number, or NaN for anything else (empty included), which the checks flag. */
 const readInt = (text: string): number => (/^\s*\d+\s*$/.test(text) ? Number(text) : NaN)
 const intText = (n: number): string => (Number.isFinite(n) ? String(n) : "")
-/** The ids of a control's description and error, for `aria-describedby`. */
-const describedBy = (id: string, help: boolean, error: string): string | undefined => [help && `${id}-desc`, error && `${id}-msg`].filter(Boolean).join(" ") || undefined
 
 export interface OutputEditorProps {
   /** The output's index in `draft.outs`. */
@@ -91,7 +89,7 @@ export function OutputEditor({ i, draft, caps, pins, errors, totals, disabled, o
       value={intText(value)}
       disabled={disabled}
       aria-invalid={err(field) ? true : undefined}
-      aria-describedby={describedBy(id(field), help, err(field))}
+      aria-describedby={describedBy(help && `${id(field)}-desc`, err(field) && `${id(field)}-msg`)}
       onChange={(e) => setOut({ [field]: readInt(e.target.value) })}
     />
   )
@@ -122,7 +120,7 @@ export function OutputEditor({ i, draft, caps, pins, errors, totals, disabled, o
                 placeholder="Choose a pin"
                 invalid={!!error}
                 disabled={disabled}
-                describedBy={describedBy(pinId, false, error)}
+                describedBy={describedBy(error && `${pinId}-msg`)}
                 options={opts.map((x) => ({
                   v: x.p,
                   label: `GPIO ${x.p}${x.note ? ` · ${x.note}` : x.warn ? ` · ${x.warn} pin ⚠` : ""}`,
@@ -206,7 +204,7 @@ export function OutputEditor({ i, draft, caps, pins, errors, totals, disabled, o
                 value={intText(o.ledma)}
                 disabled={disabled}
                 aria-invalid={err("ledma") ? true : undefined}
-                aria-describedby={describedBy(id("ledma"), true, err("ledma"))}
+                aria-describedby={describedBy(`${id("ledma")}-desc`, err("ledma") && `${id("ledma")}-msg`)}
                 onChange={(e) => setOut({ ledma: readInt(e.target.value) })}
               />
               <span className={SUFFIX}>mA</span>

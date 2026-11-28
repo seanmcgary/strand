@@ -2,7 +2,7 @@ import { compose, lifecycle, withState } from "recompose"
 import type { Device, WledInfo } from "../../../shared/apiTypes"
 import { Spinner } from "@/components/dialogShell"
 import { OfflineSection, PANEL_CENTER } from "@/components/settings/settingsView"
-import { SectionHead } from "@/components/settings/formParts"
+import { OFFLINE_REASON, SectionHead } from "@/components/settings/formParts"
 import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icon"
 import { ProgressBar } from "@/components/ui/progressBar"
@@ -101,7 +101,7 @@ function SystemSectionView({ device, online, rebooting, info, infoAt, now, onAsk
           )}
         </dl>
         <div className="flex flex-col gap-2 sm:flex-row">
-          <Button type="button" variant="outline" leadingIcon="power" reason={online ? undefined : "The device is offline."} onClick={onAskReboot}>
+          <Button type="button" variant="outline" leadingIcon="power" reason={online ? undefined : OFFLINE_REASON} onClick={onAskReboot}>
             Reboot device
           </Button>
           <Button

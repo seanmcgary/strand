@@ -1,6 +1,6 @@
 import { compose, lifecycle, withHandlers, withState } from "recompose"
 import type { Device, WifiNetwork, WledInfo } from "../../../shared/apiTypes"
-import { Consequence, Disclosure, Field, NativeSelect, SaveBar, SectionHead, SettingsCard, SignalBars, SwitchRow, ToggleChip } from "@/components/settings/formParts"
+import { Consequence, Disclosure, Field, WARN_MSG, NativeSelect, SaveBar, SectionHead, SettingsCard, SignalBars, SwitchRow, ToggleChip } from "@/components/settings/formParts"
 import { ConfirmRebootSaveDialog, ConfirmReconnectDialog, ScanDialog } from "@/components/settings/settingsDialogs"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -9,13 +9,12 @@ import { ProgressBar } from "@/components/ui/progressBar"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { FORM_DESCRIPTION, INPUT } from "@/lib/dialogStyles"
-import { cn } from "@/lib/utils"
+import { cn, describedBy } from "@/lib/utils"
 import { formatRssi } from "@/settings/format"
 import { AP_BEHAVIORS, isSavedEntry, netClassify, netErrors, newNetEntry, staticGuess, type NetDraft, type NetEntryDraft } from "@/settings/netModel"
 import type { SaveAfter } from "@/store/slices/settings"
 
 const KV_DT = "text-xs font-medium uppercase tracking-wider text-muted-foreground"
-const WARN_MSG = "flex items-start gap-2 text-[13px] text-warning"
 /** WLED keeps this many client networks. */
 const MAX_NETS = 3
 const FULL = "This device keeps up to three Wi-Fi networks."
@@ -24,7 +23,6 @@ const OPEN_BLOCKED = "To join an open network, add it as a new network."
 const CHANNELS = Array.from({ length: 13 }, (_, k) => ({ v: k + 1, label: `Channel ${k + 1}` }))
 
 /** The ids of the description and error that exist, for `aria-describedby`. */
-const describedBy = (...ids: (string | false | null | undefined)[]) => ids.filter(Boolean).join(" ") || undefined
 
 export interface SavedPasswordProps {
   id: string

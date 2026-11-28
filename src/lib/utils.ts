@@ -36,3 +36,6 @@ export function relativeTime(iso: string, now: number): string {
 export function wledSettingsUrl(d: Device): string {
   return `http://${d.host}${d.port === 80 ? "" : `:${d.port}`}/settings`
 }
+
+/** The ids for `aria-describedby`, without the ones left out (falsy); undefined when none is left. */
+export const describedBy = (...ids: (string | false | null | undefined)[]): string | undefined => ids.filter(Boolean).join(" ") || undefined

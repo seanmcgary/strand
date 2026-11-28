@@ -13,6 +13,8 @@ import { rssiBars, rssiQuality } from "@/settings/format"
 export const OFFLINE_REASON = "The device is offline."
 /** Why Save waits while the device restarts. */
 export const REBOOTING_REASON = "Wait for the device to finish restarting."
+/** A warning line under a field: an icon and amber text. */
+export const WARN_MSG = "flex items-start gap-2 text-[13px] text-warning"
 
 const CARD_HEADER = "flex flex-row items-start justify-between gap-3 p-4 sm:p-5"
 const CARD_TITLE = "text-[15px] font-semibold leading-tight tracking-tight"
