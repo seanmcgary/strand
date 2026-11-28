@@ -1,21 +1,11 @@
 // @vitest-environment jsdom
 import "@/lib/reactCompat"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import { Provider } from "react-redux"
-import { MemoryRouter, Route, Routes } from "react-router-dom"
-import { makeStore, reducers } from "@/store"
-import { routes } from "@/router"
-import { startFakeWled, type FakeWled } from "../../test/fakeWled"
-import { seeds } from "../../test/fixtures/seeds"
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import type { FakeWled } from "../../test/fakeWled"
 import { psaves } from "../../test/lightsRuntime"
 import { backyard, calls, count, flush, hold, info, renderAt, setDevices, setRoutes, stubServer, view } from "../../test/screenHarness"
-import { makeTestApp } from "../../test/testApp"
-
-const realFetch = globalThis.fetch
-// jsdom replaces AbortSignal, and Node's fetch rejects the replacement, so a device request gets its time limit from a race instead of a signal.
-const withLimit = <T,>(p: Promise<T>, ms: number) =>
-  Promise.race([p, new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timed out")), ms))])
+import { bootSeam, realFetch } from "../../test/seamApp"
 
 beforeEach(() => stubServer())
 afterEach(() => {
@@ -175,10 +165,6 @@ it("turns the lights off at once and rolls back with a toast on an error", async
 describe("seam", () => {
   let fake: FakeWled
 
-  afterEach(async () => {
-    await fake?.close()
-  })
-
   type Seg = { n?: string; start: number; stop: number; grp?: number; spc?: number; frz?: boolean }
   const segs = () => fake.state.seg as Seg[]
   const o0 = () => segs().filter((s) => s.stop <= 150).map((s) => s.n)
@@ -187,21 +173,6 @@ describe("seam", () => {
     await flush()
   }
 
-  // Backyard on a real app server and a fake device; the browser's `/api` calls go to the server in process.
-  async function boot() {
-    const t = makeTestApp({ startupDelayMs: 50 })
-    fake = await startFakeWled(seeds.backyard)
-    const row = t.addFake(fake, seeds.backyard)
-    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
-    vi.stubGlobal("fetch", async (input: string | URL, init: RequestInit = {}) => {
-      // The server passes a (jsdom) URL object; Node's fetch takes its string.
-      const url = String(input)
-      if (!url.startsWith("/")) return withLimit(realFetch(url, { ...init, signal: undefined }), t.deps.config.deviceTimeoutMs)
-      const res = await t.inject({ method: (init.method ?? "GET") as "GET", url, headers: init.headers as Record<string, string>, payload: init.body as string | undefined })
-      return new Response(res.statusCode === 204 ? null : res.body, { status: res.statusCode, headers: res.headers as Record<string, string> })
-    })
-    return row
-  }
   const openRange = async (n: number) => {
     const header = screen.getByRole("button", { name: new RegExp(`^Range ${n} LEDs`) })
     if (header.getAttribute("aria-expanded") !== "true") await click(header)
@@ -210,20 +181,15 @@ describe("seam", () => {
 
   // Fails if a seam between the tabs, the store, the routes, the layout writer or the startup preset breaks.
   it("drives the lights and presets tabs against the server and a fake device", async () => {
-    const row = await boot()
-    render(
-      <Provider store={makeStore(reducers)}>
-        <MemoryRouter initialEntries={[`/devices/${row.id}`]}>
-          <Routes>
-            {routes.map((r, i) => (r.index ? <Route key={i} index element={r.element} /> : <Route key={i} path={r.path} element={r.element} />))}
-          </Routes>
-        </MemoryRouter>
-      </Provider>,
-    )
+    const seam = await bootSeam()
+    fake = seam.fake
+    seam.renderAt(`/devices/${seam.row.id}`)
     await screen.findByText(/share one segment/)
 
     await click(screen.getByRole("button", { name: "Split by strand" }))
     await settle(() => expect(segs().map((s) => [s.start, s.stop])).toEqual([[0, 150], [150, 300]]))
+    // The device has the split before the app has its reply; until then Add range is disabled and a click shows its reason.
+    await settle(() => expect(screen.queryByText(/share one segment/)).toBeNull())
 
     const far = JSON.stringify(segs().filter((s) => s.start >= 150))
     await click(screen.getByRole("button", { name: "Add range" }))
