@@ -1,7 +1,7 @@
 // `compose(...)` runs at module-eval and touches `React.createFactory` under
 // React 19 -- this shim must run first.
 import "@/lib/reactCompat"
-import type { KeyboardEvent, MouseEvent } from "react"
+import type { KeyboardEvent, MouseEvent, ReactNode } from "react"
 import { connect } from "react-redux"
 import { Link } from "react-router-dom"
 import { compose, lifecycle, withHandlers, withState } from "recompose"
@@ -14,8 +14,9 @@ import { DeviceHeader, UNLOCK_BADGE_ID } from "@/components/device/deviceHeader"
 import { RebootDialog } from "@/components/device/rebootDialog"
 import { LightsTab } from "@/components/lights/lightsTab"
 import { PresetsTab } from "@/components/presets/presetsTab"
+import { DeviceSection } from "@/components/settings/deviceSection"
 import { PinDialog } from "@/components/settings/pinDialog"
-import { LeaveDialog } from "@/components/settings/settingsDialogs"
+import { LeaveDialog, RemoveDialog } from "@/components/settings/settingsDialogs"
 import { SettingsView } from "@/components/settings/settingsView"
 import { Icon } from "@/components/ui/icon"
 import type { IconName } from "@/components/ui/iconPaths"
@@ -35,7 +36,7 @@ import {
   setPower,
   type DevicePageEntry,
 } from "@/store/slices/devicePage"
-import { fetchDevices } from "@/store/slices/devices"
+import { fetchDevices, removeDevice } from "@/store/slices/devices"
 import {
   editStrand,
   flashLed,
@@ -68,15 +69,18 @@ import {
   selectPresets,
   type DevicePresets,
 } from "@/store/slices/presets"
-import { SECTIONS, draftFor, type FormSection, type SectionId } from "@/settings/sections"
+import { SECTIONS, devicePatch, draftFor, type DeviceDraft, type FormSection, type SectionId } from "@/settings/sections"
 import {
   cancelPin,
+  draftChanged,
   formClosed,
+  formDiscarded,
   formKey,
   formOpened,
   loadConfig,
   openPin,
   pinTyped,
+  saveSection,
   selectFormDirty,
   selectSettings,
   submitPin,
@@ -180,6 +184,10 @@ const actions = {
   loadConfig,
   formOpened,
   formClosed,
+  draftChanged,
+  formDiscarded,
+  saveSection,
+  removeDevice,
   toast,
 }
 /** What dispatching each action returns: a thunk's own result, else the action. */
@@ -203,6 +211,15 @@ interface LocalProps {
   /** Where the user tried to go with unsaved changes, and the link or tab they used. */
   leaveTo: Leave | null
   setLeaveTo: (v: Leave | null) => void
+  /** The Remove dialog, while it is open. */
+  removing: Removing | null
+  setRemoving: (v: Removing | null | ((prev: Removing | null) => Removing | null)) => void
+}
+
+interface Removing {
+  /** The "Remove device" button, which gets focus back on Cancel. */
+  from: HTMLElement | null
+  busy: boolean
 }
 
 interface Leave {
@@ -226,6 +243,11 @@ interface HandlerProps {
   onTabKey: (e: KeyboardEvent<HTMLElement>) => void
   onUnlock: () => void
   onPinSubmit: (pin: string) => void
+  onDeviceChange: (draft: DeviceDraft) => void
+  onDeviceSave: () => void
+  onAskRemove: () => void
+  onRemoveCancel: () => void
+  onRemove: () => Promise<void>
 }
 
 type BaseProps = RouterProps & StateProps & ActionProps & LocalProps
@@ -282,7 +304,10 @@ const isFormSection = (s: SectionId | null): s is FormSection => s !== null && s
  */
 function syncSettings(p: Props, prev: Props | null) {
   const pathChanged = !!prev && (prev.id !== p.id || prev.location.pathname !== p.location.pathname)
-  if (pathChanged && p.form) p.formClosed()
+  const section = shownSection(p)
+  // A path that shows the same section (wide `/settings` to `/settings/device`) keeps its form.
+  const closes = pathChanged && !!p.form && (!isFormSection(section) || p.form.key !== formKey(p.id, section))
+  if (closes) p.formClosed()
   const open = isOnline(p) && tabOf(p.location) === "settings"
   const sameOnline = !!prev && prev.id === p.id && isOnline(prev)
   const wasOpen = sameOnline && tabOf(prev!.location) === "settings"
@@ -292,11 +317,10 @@ function syncSettings(p: Props, prev: Props | null) {
     // These props predate the load; the form opens when the new config is in.
     return
   }
-  const section = shownSection(p)
   const config = p.settings.config
   if (!isFormSection(section) || config.status !== "ok" || !config.data) return
   const key = formKey(p.id, section)
-  if (p.form?.key !== key && !(pathChanged && p.form)) p.formOpened({ key, base: draftFor(section, config.data) })
+  if (p.form?.key !== key && !closes) p.formOpened({ key, base: draftFor(section, config.data) })
 }
 
 /** The selected tab, for a dialog opened from a tab: by the time it closes, the selection may have moved. */
@@ -311,6 +335,30 @@ const pinReturnFocus = (pin: PinState) => (pin.pending ? () => null : () => docu
 
 /** Focus after the leave dialog: the link that opened it, or for a tab, whichever tab is selected by then. */
 const leaveReturnFocus = (leave: Leave) => () => (leave.opener?.getAttribute("role") === "tab" ? selectedTab() : leave.opener)
+
+/** The open form's section, as the element `SettingsView` shows for it. */
+function formSections(props: Props): Partial<Record<SectionId, ReactNode>> {
+  const form = props.form
+  if (!form) return {}
+  const draft = form.draft
+  if (draft.section === "device") {
+    return {
+      device: (
+        <DeviceSection
+          draft={draft.v}
+          dirty={props.dirty}
+          saving={form.saving}
+          disabled={form.saving || !isOnline(props)}
+          onChange={props.onDeviceChange}
+          onSave={props.onDeviceSave}
+          onDiscard={props.formDiscarded}
+          onRemove={props.onAskRemove}
+        />
+      ),
+    }
+  }
+  return {}
+}
 
 export function DeviceScreenView(props: Props) {
   const { device, entry, toasts } = props
@@ -398,7 +446,7 @@ export function DeviceScreenView(props: Props) {
                 settings={props.settings}
                 form={props.form}
                 actions={props}
-                sections={{}}
+                sections={formSections(props)}
               />
             ) : null}
           </div>
@@ -422,6 +470,15 @@ export function DeviceScreenView(props: Props) {
           onReboot={props.onReboot}
           returnFocus={() => props.rebootFrom}
         />
+        {props.removing ? (
+          <RemoveDialog
+            name={device.name}
+            busy={props.removing.busy}
+            onCancel={props.onRemoveCancel}
+            onRemove={props.onRemove}
+            returnFocus={() => props.removing?.from ?? null}
+          />
+        ) : null}
         {props.leaveTo ? <LeaveDialog onKeep={props.onLeaveKeep} onDiscard={props.onLeaveDiscard} returnFocus={leaveReturnFocus(props.leaveTo)} /> : null}
       </main>
     )
@@ -464,6 +521,7 @@ export default compose<Props, Record<string, never>>(
   withState("rebootFrom", "setRebootFrom", null),
   withState("wide", "setWide", () => !!globalThis.matchMedia?.(WIDE).matches),
   withState("leaveTo", "setLeaveTo", null),
+  withState("removing", "setRemoving", null),
   withHandlers<BaseProps, NavProps>({
     guardedNavigate: (p) => (to: string) => {
       if (p.dirty && to.split(/[?#]/)[0] !== p.location.pathname) {
@@ -524,6 +582,35 @@ export default compose<Props, Record<string, never>>(
     onPinSubmit: (p) => (pin: string) => {
       p.submitPin({ deviceId: p.id, pin })
     },
+    onDeviceChange: (p) => (draft: DeviceDraft) => {
+      p.draftChanged({ section: "device", v: draft })
+    },
+    onDeviceSave: (p) => () => {
+      if (p.form?.draft.section !== "device") return
+      p.saveSection({ deviceId: p.id, section: "device", label: "Device settings", patch: devicePatch(p.form.draft.v), after: "none" })
+    },
+    onAskRemove: (p) => () => {
+      p.setRemoving({ from: document.activeElement instanceof HTMLElement ? document.activeElement : null, busy: false })
+    },
+    onRemoveCancel: (p) => () => {
+      p.setRemoving(null)
+    },
+    // Goes home with `navigate`, not `guardedNavigate`: a removed device's draft has nowhere to be saved.
+    onRemove: (p) => async () => {
+      if (!p.device || p.removing?.busy) return
+      const name = p.device.name
+      p.setRemoving((r) => r && { ...r, busy: true })
+      const res = await p.removeDevice(p.id)
+      if (removeDevice.rejected.match(res)) {
+        p.setRemoving((r) => r && { ...r, busy: false })
+        p.toast("error", `Couldn't remove ${name}`, res.payload?.message ?? "")
+        return
+      }
+      p.setRemoving(null)
+      p.navigate("/")
+      p.toast("success", `Removed ${name} from Strand`)
+      p.fetchDevices()
+    },
   }),
   lifecycle<Props, Record<string, never>, { timer?: ReturnType<typeof setInterval>; stopWide?: () => void }>({
     componentDidMount() {
@@ -548,6 +635,13 @@ export default compose<Props, Record<string, never>>(
     componentDidUpdate(prev) {
       if (prev.device !== this.props.device) this.props.setNow(Date.now())
       if (prev.pin && prev.id !== this.props.id) this.props.cancelPin()
+      // Narrowed to a phone on `/settings`: the section beside the list would be hidden behind it.
+      // Unsaved changes stay on screen at the section's own path; a clean form closes.
+      const form = this.props.form
+      if (prev.wide && !this.props.wide && form && tabOf(this.props.location) === "settings" && sectionOf(this.props) === null) {
+        if (this.props.dirty) this.props.navigate(`${tabPath(this.props.id, "settings")}/${form.draft.section}`, { replace: true })
+        else this.props.formClosed()
+      }
       // An unlock removes the focused "Settings locked" badge; the open tab takes focus instead of the page.
       if (prev.device?.pinLocked && this.props.device && !this.props.device.pinLocked && document.activeElement === document.body) {
         document.getElementById(tabId(tabOf(this.props.location)))?.focus()

@@ -1,4 +1,4 @@
-import { DialogShell } from "@/components/dialogShell"
+import { DialogShell, Spinner } from "@/components/dialogShell"
 import { Button } from "@/components/ui/button"
 import { DialogFooter } from "@/components/ui/dialog"
 
@@ -27,6 +27,40 @@ export function LeaveDialog({ onKeep, onDiscard, returnFocus }: LeaveDialogProps
         </Button>
         <Button type="button" variant="destructive" onClick={onDiscard}>
           Discard changes
+        </Button>
+      </DialogFooter>
+    </DialogShell>
+  )
+}
+
+export interface RemoveDialogProps {
+  name: string
+  /** The remove is in flight. */
+  busy: boolean
+  /** Closes the dialog. Escape does the same. */
+  onCancel: () => void
+  onRemove: () => void
+  /** The "Remove device" button. */
+  returnFocus: () => HTMLElement | null
+}
+
+/** Asks before removing a device from Strand. */
+export function RemoveDialog({ name, busy, onCancel, onRemove, returnFocus }: RemoveDialogProps) {
+  return (
+    <DialogShell
+      title={`Remove ${name} from Strand?`}
+      description="Nothing on the device changes. Its lights, settings and presets stay as they are, and other apps can still control it. You can add it back any time from Add device. Its scenes and looks in Strand are deleted."
+      showCloseButton={false}
+      returnFocus={returnFocus}
+      onClose={onCancel}
+    >
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="button" variant="destructive" disabled={busy} onClick={onRemove}>
+          {busy ? <Spinner /> : null}
+          Remove
         </Button>
       </DialogFooter>
     </DialogShell>

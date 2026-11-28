@@ -2,9 +2,11 @@
 import "@/lib/reactCompat"
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
-import { saveSection, submitPin } from "@/store/slices/settings"
+import type { ConfigPatch } from "../../../shared/apiTypes"
+import { submitPin } from "@/store/slices/settings"
+import { seeds } from "../../../test/fixtures/seeds"
 import { stubResizeObserver } from "../../../test/renderTab"
-import { backyard, calls, count, flush, hold, renderAt, setDevices, setRoutes, stubServer } from "../../../test/screenHarness"
+import { backyard, calls, count, flush, hold, renderAt, setDevices, setRoutes, stubServer, type Reply } from "../../../test/screenHarness"
 
 const frontRoof = { ...backyard, id: "d2", name: "Front Roof", host: "wled-front-roof.local", pinLocked: true }
 const UNLOCK = "/api/devices/d2/unlock"
@@ -96,22 +98,67 @@ it("sends one unlock when the PIN is submitted twice", async () => {
   expect(count("POST", UNLOCK)).toBe(1)
 })
 
-// Fails if a PIN dialog that a save opened sends focus to the "Settings locked" badge when it closes, not back to the control that had it.
-it("returns focus to where it was when the PIN dialog of a save is cancelled", async () => {
-  setRoutes((method, path) =>
-    method === "PATCH" && path === "/api/devices/d2/config" ? { status: 401, body: { error: "pin_required", message: "Locked." } } : undefined,
-  )
-  const store = await renderAt("/devices/d2")
-  const lights = screen.getByRole("tab", { name: "Lights" })
-  lights.focus()
-  act(() => {
-    void store.dispatch(saveSection({ deviceId: "d2", section: "device", label: "Device settings", patch: { id: { name: "Eaves" } }, after: "none" }))
-  })
+const CONFIG = "/api/devices/d2/config"
+const LOCKED: Reply = { status: 401, body: { error: "pin_required", message: "Front Roof's settings are locked." } }
+
+/** Opens Front Roof's Device section, types a new name and presses Save, with focus on Save as a click gives it. */
+async function saveLocked() {
+  await renderAt("/devices/d2/settings/device")
+  fireEvent.change(screen.getByLabelText("Device name"), { target: { value: "Eaves" } })
   await flush()
+  const save = screen.getByRole("button", { name: "Save" })
+  save.focus()
+  fireEvent.click(save)
+  await flush()
+  return save
+}
+
+// Fails if Cancel on a save's PIN dialog drops the draft, sends the save, says nothing, or does not give focus back to Save.
+it("keeps the draft when a save's PIN dialog is cancelled", async () => {
+  setRoutes((method, path) => (method === "PATCH" && path === CONFIG ? LOCKED : undefined))
+  const save = await saveLocked()
   expect(screen.getByRole("dialog", { name: "Enter the settings PIN" })).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
   await flush()
   expect(screen.queryByRole("dialog")).toBeNull()
+  expect(screen.getByText("Not saved. The device's settings are still locked.")).toBeTruthy()
+  expect(screen.getByText("Your changes are still here.")).toBeTruthy()
+  expect(screen.getByLabelText<HTMLInputElement>("Device name").value).toBe("Eaves")
+  expect(count("PATCH", CONFIG)).toBe(1)
   // The dialog gives focus back on a timer.
-  await waitFor(() => expect(document.activeElement).toBe(lights))
+  await waitFor(() => expect(document.activeElement).toBe(save))
+  expect(save.textContent).toBe("Save")
+})
+
+// Fails if a good unlock does not send the waiting save, or sends it more than once.
+it("sends the save once after a good unlock", async () => {
+  let unlocked = false
+  setRoutes((method, path, body) => {
+    if (method === "POST" && path === UNLOCK) unlocked = true
+    if (method !== "PATCH" || path !== CONFIG) return undefined
+    return unlocked ? { status: 200, body: { ...seeds.frontRoof.cfg, id: { ...seeds.frontRoof.cfg.id, ...(body as ConfigPatch).id } } } : LOCKED
+  })
+  await saveLocked()
+  fireEvent.change(pinInput(), { target: { value: "1234" } })
+  await flush()
+  expect(screen.queryByRole("dialog")).toBeNull()
+  expect(calls.filter((c) => c.path === CONFIG && c.method === "PATCH").map((c) => c.body)).toEqual([
+    { id: { name: "Eaves" }, def: { on: true, bri: 128 } },
+    { id: { name: "Eaves" }, def: { on: true, bri: 128 } },
+  ])
+  expect(screen.getByText("Device settings saved")).toBeTruthy()
+  expect(screen.queryByText("Unsaved changes")).toBeNull()
+})
+
+// Fails if a save that asks for the PIN again after an unlock opens the dialog again instead of ending in the error toast.
+it("ends in the error toast when the save asks for the PIN again", async () => {
+  setRoutes((method, path) => (method === "PATCH" && path === CONFIG ? LOCKED : undefined))
+  await saveLocked()
+  fireEvent.change(pinInput(), { target: { value: "1234" } })
+  await flush()
+  expect(screen.queryByRole("dialog")).toBeNull()
+  expect(count("PATCH", CONFIG)).toBe(2)
+  expect(screen.getByText("Couldn't save Device settings")).toBeTruthy()
+  expect(screen.getByText("Front Roof's settings are locked. Your changes are still here.")).toBeTruthy()
+  expect(screen.getByLabelText<HTMLInputElement>("Device name").value).toBe("Eaves")
 })

@@ -26,6 +26,8 @@ export const discover = createApiThunk<void, DiscoveredDevice[]>("devices/discov
 export const probeHost = createApiThunk<string, DiscoveredDevice>("devices/probeHost", (host) => api.probeHost(host))
 /** Adds the device at `host`. Rejects with the server's message. */
 export const addDevice = createApiThunk<string, Device>("devices/addDevice", (host) => api.addDevice(host))
+/** Removes the device from Strand (its scenes and looks go with it). Rejects with the server's message. */
+export const removeDevice = createApiThunk<string, void>("devices/removeDevice", (id) => api.removeDevice(id))
 
 export const devicesSlice = createSlice({
   name: "devices",
@@ -45,6 +47,10 @@ export const devicesSlice = createSlice({
     .addCase(fetchDevices.rejected, (state, action) => {
       state.status = "error"
       state.error = action.payload ?? null
+    })
+    // The list drops the device at once, so the page it goes to does not show it while the list is read again.
+    .addCase(removeDevice.fulfilled, (state, action) => {
+      state.list = state.list.filter((d) => d.id !== action.meta.arg)
     })
     .addCase(discover.pending, (state, action) => {
       state.discovery = { status: "loading", list: [], error: null, requestId: action.meta.requestId }
