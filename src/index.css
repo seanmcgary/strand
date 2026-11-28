@@ -147,6 +147,11 @@
   body {
     @apply bg-background text-foreground font-sans antialiased;
   }
+  /* Keeps a focused or scrolled-to control out from under the sticky app
+     header (h-14 plus the safe area, and 8 px of room). */
+  html {
+    scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 3.5rem + 8px);
+  }
   /* Tailwind v4's Preflight resets buttons to `cursor: default` (matching the
      spec's UA default); restore the pointer on interactive controls so
      hovering a button/actionable element reads as clickable. Disabled controls

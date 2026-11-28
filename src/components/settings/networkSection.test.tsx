@@ -135,8 +135,9 @@ it("scans and picks a network", async () => {
   release()
   await flush()
   expect(within(dialog).getByText("5 networks")).toBeTruthy()
-  const rows = within(dialog).getAllByRole("listitem").map((li) => li.querySelector("button")!)
-  expect(rows.map((b) => b.querySelector(".truncate")!.textContent)).toEqual(["HomeNet", "HomeNet-IoT", "xfinitywifi", "Neighbor5G", "Cafe"])
+  const rows = within(dialog).getAllByRole("listitem").map((li) => within(li).getByRole<HTMLButtonElement>("button"))
+  const order = ["HomeNet", "HomeNet-IoT", "xfinitywifi", "Neighbor5G", "Cafe"]
+  order.forEach((ssid, i) => expect(within(rows[i]!).getByText(ssid)).toBeTruthy())
   const fiveG = rows[3]!
   expect(fiveG.disabled).toBe(true)
   expect(within(fiveG).getByText("5 GHz · not supported by this chip")).toBeTruthy()
@@ -163,6 +164,39 @@ it("keeps open networks out of reach for a saved password", async () => {
   expect(screen.getByLabelText<HTMLInputElement>("Network name").value).toBe("HomeNet")
 })
 
+// Fails if a saved network moved to another secured network by a scan pick gets the generic saved-password message instead of one naming the new network.
+it("asks for the password of a network picked for a saved entry", async () => {
+  await renderAt(PATH)
+  await click(within(entry("Network")).getByRole("button", { name: "Scan for networks" }))
+  await click(within(screen.getByRole("dialog", { name: "Choose a network" })).getByText("HomeNet-IoT").closest("button")!)
+  await waitFor(() => expect(document.activeElement).toBe(field("net0-psk")))
+  expect(alertFor("net0-psk")).toBe("Enter the password for HomeNet-IoT.")
+  await type(screen.getByLabelText("Network name"), "HomeNet")
+  expect(alertFor("net0-psk")).toBe("Enter a new password, or keep the saved one.")
+})
+
+// Fails if a scan answered after its dialog closed reopens the dialog, or fills a newer scan's dialog with the old result.
+it("drops a scan result that arrives after its dialog closed", async () => {
+  await renderAt(PATH)
+  const scanButton = () => screen.getByRole("button", { name: "Scan for networks" })
+  const releaseFirst = hold(`POST ${SCAN}`)
+  await click(scanButton())
+  await click(screen.getByRole("button", { name: "Close" }))
+  expect(screen.queryByRole("dialog")).toBeNull()
+  const releaseSecond = hold(`POST ${SCAN}`)
+  await click(scanButton())
+  releaseFirst()
+  await flush()
+  const dialog = screen.getByRole("dialog", { name: "Choose a network" })
+  expect(within(dialog).getByText("Scanning… this takes a few seconds.")).toBeTruthy()
+  releaseSecond()
+  await flush()
+  expect(within(dialog).getByText("5 networks")).toBeTruthy()
+  await click(within(dialog).getByRole("button", { name: "Close" }))
+  await flush()
+  expect(screen.queryByRole("dialog")).toBeNull()
+})
+
 // Fails if a failed scan hides its message, or Scan again does not scan once more.
 it("shows a scan error and scans again", async () => {
   setRoutes((method, path) => (method === "POST" && path === SCAN ? { status: 504, body: { error: "device_offline", message: "Backyard isn't responding." } } : undefined))
@@ -176,6 +210,7 @@ it("shows a scan error and scans again", async () => {
   expect(within(dialog).getByText("5 networks")).toBeTruthy()
 })
 
+// Tests `Consequence` (formParts.tsx) through the badges of this section.
 // Fails if a Consequence badge's tip closes when the page scrolls to the focused badge, or stays open after Escape or blur.
 it("keeps a badge's tip open while the page scrolls to it", async () => {
   await renderAt(PATH)
@@ -194,4 +229,16 @@ it("keeps a badge's tip open while the page scrolls to it", async () => {
   badge.blur()
   await flush()
   expect(badge.getAttribute("data-state")).toBe("closed")
+})
+
+// Tests `Consequence` (formParts.tsx) through the badges of this section.
+// Fails if a focused badge's tip stays open when another badge's tip opens, so two tips show at once.
+it("shows one badge tip at a time", async () => {
+  await renderAt(PATH)
+  const [focused, hovered] = screen.getAllByText("After reboot", { selector: "span[tabindex='0']" })
+  focused!.focus()
+  await waitFor(() => expect(focused!.getAttribute("data-state")).toMatch(/open/))
+  fireEvent.pointerMove(hovered!, { pointerType: "mouse" })
+  await waitFor(() => expect(hovered!.getAttribute("data-state")).toMatch(/open/))
+  expect(focused!.getAttribute("data-state")).toBe("closed")
 })

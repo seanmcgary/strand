@@ -342,7 +342,7 @@ function CurrentConnection({ info }: { info: WledInfo | null }) {
 
 function NetworkSectionView(props: Props) {
   const { draft: v, base, disabled } = props
-  const errors = netErrors(v)
+  const errors = netErrors(v, base)
   const errorCount = Object.keys(errors).length
   const kinds = netClassify(base, v)
   const mdns = v.mdns.trim()

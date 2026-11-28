@@ -38,7 +38,7 @@ describe("netClassify", () => {
 })
 
 describe("netErrors", () => {
-  const err = (d: NetDraft, key: string) => netErrors(d)[key]
+  const err = (d: NetDraft, key: string) => netErrors(d, base())[key]
   const added = (over: Partial<NetDraft["nets"][number]>): NetDraft => {
     const d = base()
     return { ...d, nets: [...d.nets, { ...newNetEntry("n1"), ssid: "HomeNet-IoT", ...over }] }

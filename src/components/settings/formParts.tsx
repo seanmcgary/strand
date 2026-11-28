@@ -1,5 +1,5 @@
 import type { KeyboardEvent, ReactNode } from "react"
-import { compose, withHandlers, withState } from "recompose"
+import { compose, lifecycle, withHandlers, withState } from "recompose"
 import { Spinner } from "@/components/dialogShell"
 import { badgeClass } from "@/components/ui/badgeClass"
 import { Button } from "@/components/ui/button"
@@ -99,6 +99,8 @@ const CONSEQUENCES = {
 } as const
 
 let consequenceCount = 0
+/** The event Radix sends on `document` when any tooltip opens; every other open tooltip closes. */
+const TOOLTIP_OPEN = "tooltip.open"
 
 interface ConsequenceProps {
   kind: keyof typeof CONSEQUENCES
@@ -138,7 +140,8 @@ function ConsequenceView({ kind, tipId, open, onKeyDown, onOpenChange }: Consequ
 /**
  * The "Reconnects" or "After reboot" badge next to a field's label. Hover or focus shows what it means.
  * The tip stays open while the badge has focus: Tab onto a badge below the fold scrolls the page
- * (smoothly, for up to a second), and Radix closes a tooltip whose trigger scrolls. Escape closes it.
+ * (smoothly, for up to a second), and Radix closes a tooltip whose trigger scrolls. Escape, blur
+ * and another tooltip opening close it, so one tip shows at a time.
  */
 export const Consequence = compose<ConsequenceProps & ConsequenceState & ConsequenceHandlers, ConsequenceProps>(
   withState("tipId", "setTipId", () => `consequence-${++consequenceCount}`),
@@ -152,6 +155,16 @@ export const Consequence = compose<ConsequenceProps & ConsequenceState & Consequ
       const focused = !!document.activeElement?.getAttribute("aria-describedby")?.split(" ").includes(p.tipId)
       if (!open && focused) return
       p.setOpen(open)
+    },
+  }),
+  lifecycle<ConsequenceProps & ConsequenceState & ConsequenceHandlers, Record<string, never>, { onOtherOpen?: () => void }>({
+    // This badge's own open sends the event too, before it opens, so the close here does not undo it.
+    componentDidMount() {
+      this.onOtherOpen = () => this.props.setOpen(false)
+      document.addEventListener(TOOLTIP_OPEN, this.onOtherOpen)
+    },
+    componentWillUnmount() {
+      if (this.onOtherOpen) document.removeEventListener(TOOLTIP_OPEN, this.onOtherOpen)
     },
   }),
 )(ConsequenceView)

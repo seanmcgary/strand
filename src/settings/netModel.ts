@@ -96,7 +96,8 @@ export function netClassify(base: NetDraft, d: NetDraft): { reconnect: boolean; 
   return { reconnect, reboot }
 }
 
-export function netErrors(d: NetDraft): Record<string, string> {
+/** The draft's field errors, keyed `n<i>.<field>`, `mdns`, `ap.ssid` and `ap.psk`. `base` is what the device has. */
+export function netErrors(d: NetDraft, base: NetDraft): Record<string, string> {
   const e: Record<string, string> = {}
   const seen = new Set<string>()
   d.nets.forEach((n, i) => {
@@ -107,6 +108,9 @@ export function netErrors(d: NetDraft): Record<string, string> {
     seen.add(ssid)
     if (n.psk !== null) {
       if (n.psk.length > 0 && (n.psk.length < 8 || n.psk.length > 63)) e[`n${i}.psk`] = "Wi-Fi passwords are 8 to 63 characters."
+      // A saved entry now on another network needs that network's password; on the same network, a cleared one is blocked.
+      else if (n.psk === "" && n.pskl > 0 && base.nets.find((x) => x.key === n.key)?.ssid.trim() !== ssid)
+        e[`n${i}.psk`] = `Enter the password for ${ssid || "this network"}.`
       else if (n.psk === "" && n.pskl > 0) e[`n${i}.psk`] = "Enter a new password, or keep the saved one."
       else if (n.psk === "" && n.secured) e[`n${i}.psk`] = `Enter the password for ${ssid || "this network"}.`
     }
