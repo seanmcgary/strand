@@ -48,10 +48,7 @@ function power(raw: unknown): DevicePower | null {
 export const loadDeviceState = createApiThunk("devicePage/loadState", (id: string) => api.getState(id))
 export const loadInfo = createApiThunk("devicePage/loadInfo", (id: string) => api.getInfo(id))
 export const loadPending = createApiThunk("devicePage/loadPending", (id: string) => api.getPendingReboot(id))
-const sendPower = createApiThunk("devicePage/patchState", ({ id, on }: { id: string; on: boolean }) => api.patchState(id, { on }))
-const sendBrightness = createApiThunk("devicePage/patchBrightness", ({ id, bri }: { id: string; bri: number }) =>
-  api.patchState(id, { bri, on: true }),
-)
+const sendState = createApiThunk("devicePage/patchState", ({ id, patch }: { id: string; patch: Partial<DevicePower> }) => api.patchState(id, patch))
 const sendReboot = createApiThunk("devicePage/reboot", (id: string) => api.reboot(id))
 
 export const devicePageSlice = createSlice({
@@ -70,11 +67,7 @@ export const devicePageSlice = createSlice({
     .addCase(loadDeviceState.fulfilled, (state, action) => {
       entry(state, action.meta.arg).state = power(action.payload)
     })
-    .addCase(sendPower.fulfilled, (state, action) => {
-      const next = power(action.payload)
-      if (next) entry(state, action.meta.arg.id).state = next
-    })
-    .addCase(sendBrightness.fulfilled, (state, action) => {
+    .addCase(sendState.fulfilled, (state, action) => {
       const next = power(action.payload)
       if (next) entry(state, action.meta.arg.id).state = next
     })
@@ -100,37 +93,30 @@ type Thunk<R> = (dispatch: PageDispatch, getState: () => PageRoot) => R
 
 const nameOf = (state: PageRoot, id: string) => state.devices.list.find((d) => d.id === id)?.name ?? "The device"
 
-/** Turns the device on or off at once; on an error, restores the switch and the lights view and toasts. */
-export const setPower =
-  ({ id, on }: { id: string; on: boolean }): Thunk<Promise<void>> =>
+/**
+ * Applies a power or brightness patch at once, to the card and the lights view;
+ * on an error, restores both and toasts.
+ */
+const patchLight =
+  ({ id, patch }: { id: string; patch: Partial<DevicePower> }): Thunk<Promise<void>> =>
   async (dispatch, getState) => {
     const prev = getState().devicePage.byId[id]?.state ?? null
     const before = getState().lights.devices[id]?.view
-    if (prev) dispatch(powerSet({ id, state: { ...prev, on } }))
-    if (before) dispatch(adoptView({ id, view: { ...before, on } }))
-    const res = await dispatch(sendPower({ id, on }))
-    if (!sendPower.rejected.match(res)) return
+    dispatch(powerSet({ id, state: power({ ...prev, ...patch }) }))
+    if (before) dispatch(adoptView({ id, view: { ...before, ...patch } }))
+    const res = await dispatch(sendState({ id, patch }))
+    if (!sendState.rejected.match(res)) return
     dispatch(powerSet({ id, state: prev }))
     const now = getState().lights.devices[id]?.view
     if (before && now) dispatch(adoptView({ id, view: { ...now, on: before.on, bri: before.bri } }))
     dispatch(toast("error", "Couldn't change the lights", res.payload?.message ?? ""))
   }
 
-/** Sets the brightness and turns the lights on, at once; on an error, restores the card and the lights view and toasts. */
-export const setBrightness =
-  ({ id, bri }: { id: string; bri: number }): Thunk<Promise<void>> =>
-  async (dispatch, getState) => {
-    const prev = getState().devicePage.byId[id]?.state ?? null
-    const before = getState().lights.devices[id]?.view
-    dispatch(powerSet({ id, state: { on: true, bri } }))
-    if (before) dispatch(adoptView({ id, view: { ...before, on: true, bri } }))
-    const res = await dispatch(sendBrightness({ id, bri }))
-    if (!sendBrightness.rejected.match(res)) return
-    dispatch(powerSet({ id, state: prev }))
-    const now = getState().lights.devices[id]?.view
-    if (before && now) dispatch(adoptView({ id, view: { ...now, on: before.on, bri: before.bri } }))
-    dispatch(toast("error", "Couldn't change the lights", res.payload?.message ?? ""))
-  }
+/** Turns the device on or off at once. */
+export const setPower = ({ id, on }: { id: string; on: boolean }) => patchLight({ id, patch: { on } })
+
+/** Sets the brightness and turns the lights on, at once. */
+export const setBrightness = ({ id, bri }: { id: string; bri: number }) => patchLight({ id, patch: { bri, on: true } })
 
 /** Reboots the device, then polls its info until it answers again (at most a minute). */
 export const rebootNow =

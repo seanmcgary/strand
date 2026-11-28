@@ -1,5 +1,5 @@
 import "@/lib/reactCompat"
-import { compose, withHandlers, withState } from "recompose"
+import { compose, lifecycle, withHandlers, withState } from "recompose"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -19,9 +19,14 @@ const OPTIONS: { value: Theme; icon: IconName; label: string }[] = [
   { value: "light", icon: "sun", label: "Light" },
 ]
 
+const LIGHT_QUERY = "(prefers-color-scheme: light)"
+
 interface Props {
   theme: Theme
   setTheme: (t: Theme) => void
+  /** Counts the browser's colour scheme changes, so System re-reads it. */
+  schemeChanges: number
+  setSchemeChanges: (n: number) => void
   onPick: (value: string) => void
 }
 
@@ -51,12 +56,23 @@ function ThemeMenuView({ theme, onPick }: Props) {
 /** The header's theme button and its System, Dark and Light choices. The choice is saved in the browser. */
 export const ThemeMenu = compose<Props, Record<string, never>>(
   withState("theme", "setTheme", readTheme),
+  withState("schemeChanges", "setSchemeChanges", 0),
   withHandlers<Props, Pick<Props, "onPick">>({
     onPick: (p) => (value: string) => {
       const next = value as Theme
       saveTheme(next)
       applyTheme(next)
       p.setTheme(next)
+    },
+  }),
+  lifecycle<Props, Record<string, never>, { query?: MediaQueryList; listener?: () => void }>({
+    componentDidMount() {
+      this.query = globalThis.matchMedia?.(LIGHT_QUERY)
+      this.listener = () => this.props.setSchemeChanges(this.props.schemeChanges + 1)
+      this.query?.addEventListener("change", this.listener)
+    },
+    componentWillUnmount() {
+      if (this.listener) this.query?.removeEventListener("change", this.listener)
     },
   }),
 )(ThemeMenuView)

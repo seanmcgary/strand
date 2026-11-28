@@ -2,10 +2,8 @@ import type { ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { ThemeMenu } from "@/components/themeMenu"
 import { Toaster } from "@/components/ui/toaster"
+import { GUTTER } from "@/lib/pageLayout"
 import type { ToastItem } from "@/store/slices/toasts"
-
-/** The design's horizontal gutter: 16 px, or the safe area when it is wider. */
-export const GUTTER = "pl-[max(16px,env(safe-area-inset-left,0px))] pr-[max(16px,env(safe-area-inset-right,0px))]"
 
 /** The Strand logo: a strip with five LEDs fading out. */
 export function StrandMark({ className = "h-3 w-10" }: { className?: string }) {

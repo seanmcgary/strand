@@ -34,7 +34,7 @@ export const info = (over: Partial<WledInfo> = {}): WledInfo => ({ ...seeds.back
 
 /** Every request the app sent since `stubServer`, in order. */
 export let calls: Call[] = []
-let override: Route = () => undefined
+let answer: Route = () => undefined
 let devices: Device[] = [backyard]
 let gates: Record<string, Promise<void>> = {}
 
@@ -57,12 +57,12 @@ const server: Route = (method, path) => {
 
 /**
  * Stubs `fetch` and `matchMedia` with a fresh app server: the device list is
- * [backyard], no request is held, and `routes` (if given) answers first.
+ * [backyard], no request is held, and `override` (if given) answers first.
  * Call it in `beforeEach`; undo it with `vi.unstubAllGlobals()` in `afterEach`.
  */
-export function stubServer(routes?: Route) {
+export function stubServer(override?: Route) {
   calls = []
-  override = routes ?? (() => undefined)
+  answer = override ?? (() => undefined)
   devices = [backyard]
   gates = {}
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
@@ -71,14 +71,14 @@ export function stubServer(routes?: Route) {
     const body = typeof init.body === "string" ? JSON.parse(init.body) : undefined
     calls.push({ method, path, body })
     await gates[`${method} ${path}`]
-    const r = override(method, path, body) ?? server(method, path, body) ?? { status: 404, body: { error: "not_found", message: "No route." } }
+    const r = answer(method, path, body) ?? server(method, path, body) ?? { status: 404, body: { error: "not_found", message: "No route." } }
     return new Response(r.status === 204 ? null : JSON.stringify(r.body), { status: r.status })
   })
 }
 
 /** Replaces the route that is checked before the default replies. */
-export const setRoutes = (routes: Route) => {
-  override = routes
+export const setRoutes = (override: Route) => {
+  answer = override
 }
 /** Sets what `GET /api/devices` returns. */
 export const setDevices = (list: Device[]) => {

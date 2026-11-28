@@ -3,8 +3,8 @@ import type { Device, LightsView, WledInfo } from "../../../shared/apiTypes"
 import { api, ApiError } from "@/api/client"
 import { makeStore } from "../index"
 import { devicesSlice, fetchDevices } from "./devices"
-import { devicePageSlice, rebootNow, setPower } from "./devicePage"
-import { lightsSlice, loadLights } from "./lights"
+import { devicePageSlice, rebootNow, setBrightness, setPower } from "./devicePage"
+import { adoptView, lightsSlice, loadLights } from "./lights"
 import { toastsSlice } from "./toasts"
 
 const view: LightsView = { on: true, bri: 128, strands: [], segments: { used: 0, max: 16 }, notices: [], matrix: false }
@@ -40,6 +40,20 @@ it("sets the lights view's power optimistically and restores it on an error", as
   fail(new ApiError(504, "device_offline", "m"))
   await done
   expect(store.getState().lights.devices.d1!.view!.on).toBe(true)
+})
+
+// Fails if setBrightness does not set the lights view's brightness and power at once and restore both when the write fails.
+it("sets the lights view's brightness optimistically and restores it on an error", async () => {
+  const { store } = await setup()
+  store.dispatch(devicePageSlice.actions.powerSet({ id: "d1", state: { on: false, bri: 128 } }))
+  store.dispatch(adoptView({ id: "d1", view: { ...view, on: false } }))
+  let fail!: (e: unknown) => void
+  vi.spyOn(api, "patchState").mockReturnValueOnce(new Promise((_, rej) => (fail = rej)))
+  const done = store.dispatch(setBrightness({ id: "d1", bri: 200 }))
+  expect(store.getState().lights.devices.d1!.view).toMatchObject({ on: true, bri: 200 })
+  fail(new ApiError(504, "device_offline", "m"))
+  await done
+  expect(store.getState().lights.devices.d1!.view).toMatchObject({ on: false, bri: 128 })
 })
 
 // Fails if rebootNow does not mark the device rebooting until it answers again, then toast that it is back.

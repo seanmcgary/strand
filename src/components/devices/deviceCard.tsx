@@ -41,7 +41,8 @@ export function LockBadge() {
   )
 }
 
-function CardHeading({ device, now, muted = false }: { device: Device; now: number; muted?: boolean }) {
+/** `now` is for an offline device's "last seen"; an online one has none. */
+function CardHeading({ device, now, muted = false }: { device: Device; now?: number; muted?: boolean }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -55,7 +56,7 @@ function CardHeading({ device, now, muted = false }: { device: Device; now: numb
         ) : null}
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
-        <StatusText device={device} now={now} />
+        <StatusText device={device} now={now ?? 0} />
         <span className="truncate font-mono text-xs text-muted-foreground">{device.host}</span>
       </div>
     </div>
@@ -80,8 +81,7 @@ export function OnlineCard({ device, power, briDrag, onPower, onBriDrag, onBriCo
     <article className={DEVICE_CARD}>
       <div className="flex items-center gap-3 p-4 pb-3">
         <Lamp on={power?.on ?? false} bri={bri} online />
-        {/* An online device shows no last-seen time, so `now` is unused. */}
-        <CardHeading device={device} now={0} />
+        <CardHeading device={device} />
         <div className="relative z-10">
           {power ? (
             <Switch checked={power.on} aria-label={`Turn ${device.name} ${power.on ? "off" : "on"}`} onCheckedChange={(on) => onPower(device.id, on)} />

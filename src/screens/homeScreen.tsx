@@ -1,6 +1,7 @@
 // `compose(...)` runs at module-eval and touches `React.createFactory` under
 // React 19 -- this shim must run first.
 import "@/lib/reactCompat"
+import { createSelector } from "@reduxjs/toolkit"
 import { connect } from "react-redux"
 import { Link } from "react-router-dom"
 import { compose, lifecycle, withHandlers, withState } from "recompose"
@@ -15,7 +16,7 @@ import { page } from "@/lib/pageLayout"
 import { withActions } from "@/lib/withActions"
 import type { RootState } from "@/store"
 import type { ThunkError } from "@/store/createApiThunk"
-import { loadDeviceState, retryDevice, selectDevicePage, setBrightness, setPower, type DevicePower } from "@/store/slices/devicePage"
+import { loadDeviceState, retryDevice, setBrightness, setPower, type DevicePower } from "@/store/slices/devicePage"
 import { fetchDevices } from "@/store/slices/devices"
 import type { ToastItem } from "@/store/slices/toasts"
 
@@ -148,11 +149,17 @@ export function HomeScreenView(props: Props) {
   )
 }
 
+/** Each listed device's power, rebuilt only when the list or a device page entry changes. */
+const selectPowers = createSelector(
+  [(state: RootState) => state.devices.list, (state: RootState) => state.devicePage.byId],
+  (list, byId): Record<string, DevicePower | null> => Object.fromEntries(list.map((d) => [d.id, byId[d.id]?.state ?? null])),
+)
+
 const mapState = (state: RootState): StateProps => ({
   devices: state.devices.list,
   status: state.devices.status,
   error: state.devices.error,
-  powers: Object.fromEntries(state.devices.list.map((d) => [d.id, selectDevicePage(state, d.id).state])),
+  powers: selectPowers(state),
   toasts: state.toasts.items,
 })
 
