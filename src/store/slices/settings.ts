@@ -135,6 +135,10 @@ export const settingsSlice = createSlice({
     savingSet(state, action: PayloadAction<boolean>) {
       if (state.form) state.form.saving = action.payload
     },
+    /** The user typed in the PIN dialog: the last attempt's message goes. */
+    pinTyped(state) {
+      if (state.pin) state.pin.error = null
+    },
     pinSet(state, action: PayloadAction<PinState | null>) {
       state.pin = action.payload
     },
@@ -160,7 +164,7 @@ export const settingsSlice = createSlice({
   },
 })
 
-export const { formOpened, draftChanged, formDiscarded, formClosed, reconnectDone, openPin } = settingsSlice.actions
+export const { formOpened, draftChanged, formDiscarded, formClosed, reconnectDone, openPin, pinTyped } = settingsSlice.actions
 const { savingSet, pinSet, pinPatched } = settingsSlice.actions
 
 type Root = {
@@ -205,7 +209,7 @@ export const saveSection =
         return null
       }
       dispatch(savingSet(false))
-      dispatch(toast("error", `Couldn't save ${req.label}`, `${res.payload?.message ?? ""} Your changes are still here.`))
+      dispatch(toast("error", `Couldn't save ${req.label}`, [res.payload?.message, "Your changes are still here."].filter(Boolean).join(" ")))
       return null
     }
     void dispatch(fetchDevices())

@@ -11,6 +11,7 @@ const meta = {
     cooldownUntil: 0,
     onSubmit: () => {},
     onCancel: () => {},
+    onType: () => {},
     returnFocus: () => null,
   },
 } satisfies Meta<typeof PinDialog>

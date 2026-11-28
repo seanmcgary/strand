@@ -98,11 +98,12 @@ export const flush = () =>
   })
 export const count = (method: string, path: string) => calls.filter((c) => c.method === method && c.path === path).length
 
-/** Renders the app's routes at `path` in a fresh store, then lets the first requests settle. */
+/** Renders the app's routes at `path` in a fresh store, then lets the first requests settle. Returns the store. */
 // A plain MemoryRouter: a data router's navigations build a `Request` that rejects jsdom's AbortSignal.
 export async function renderAt(path: string) {
+  const store = makeStore(reducers)
   render(
-    <Provider store={makeStore(reducers)}>
+    <Provider store={store}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           {routes.map((r, i) => (r.index ? <RouterRoute key={i} index element={r.element} /> : <RouterRoute key={i} path={r.path} element={r.element} />))}
@@ -111,4 +112,5 @@ export async function renderAt(path: string) {
     </Provider>,
   )
   await flush()
+  return store
 }

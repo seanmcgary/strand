@@ -66,7 +66,7 @@ import {
   selectPresets,
   type DevicePresets,
 } from "@/store/slices/presets"
-import { cancelPin, openPin, submitPin, type PinState } from "@/store/slices/settings"
+import { cancelPin, openPin, pinTyped, submitPin, type PinState } from "@/store/slices/settings"
 import { toast, type ToastItem } from "@/store/slices/toasts"
 
 type Tab = "lights" | "presets" | "settings"
@@ -150,6 +150,7 @@ const actions = {
   openPin,
   submitPin,
   cancelPin,
+  pinTyped,
   toast,
 }
 /** What dispatching each action returns: a thunk's own result, else the action. */
@@ -173,7 +174,6 @@ interface HandlerProps {
   onTabKey: (e: KeyboardEvent<HTMLElement>) => void
   onUnlock: () => void
   onPinSubmit: (pin: string) => void
-  pinReturnFocus: () => HTMLElement | null
 }
 
 type BaseProps = RouterProps & StateProps & ActionProps & LocalProps
@@ -205,6 +205,13 @@ function syncLoads(p: Props, prev: Props | null) {
   const presetsWereOpen = wasOnline && !!prev && tabOf(prev.location) === "presets"
   if (presetsOpen && !presetsWereOpen) p.loadPresets(p.id)
 }
+
+/**
+ * Where focus goes when the PIN dialog closes. Decided while it renders: by
+ * the time it closes, `pin` is already null. When a save opened it, focus goes
+ * back to what had it (null tells the dialog so); else the badge opened it.
+ */
+const pinReturnFocus = (pin: PinState) => (pin.pending ? () => null : () => document.getElementById(UNLOCK_BADGE_ID))
 
 export function DeviceScreenView(props: Props) {
   const { device, entry, toasts } = props
@@ -295,7 +302,8 @@ export function DeviceScreenView(props: Props) {
             cooldownUntil={props.pin.cooldownUntil}
             onSubmit={props.onPinSubmit}
             onCancel={props.cancelPin}
-            returnFocus={props.pinReturnFocus}
+            onType={props.pinTyped}
+            returnFocus={pinReturnFocus(props.pin)}
           />
         ) : null}
       </main>
@@ -361,16 +369,19 @@ export default compose<Props, Record<string, never>>(
     onPinSubmit: (p) => (pin: string) => {
       p.submitPin({ deviceId: p.id, pin })
     },
-    // A save opened the dialog (focus goes back to what had it), or the badge did.
-    pinReturnFocus: (p) => () => (p.pin?.pending ? null : document.getElementById(UNLOCK_BADGE_ID)),
   }),
   lifecycle<Props, Record<string, never>>({
     componentDidMount() {
       this.props.fetchDevices()
       syncLoads(this.props, null)
     },
+    componentWillUnmount() {
+      // A dialog left open would come back, with its save still "Saving…", the next time the device opens.
+      if (this.props.pin) this.props.cancelPin()
+    },
     componentDidUpdate(prev) {
       if (prev.device !== this.props.device) this.props.setNow(Date.now())
+      if (prev.pin && prev.id !== this.props.id) this.props.cancelPin()
       // An unlock removes the focused "Settings locked" badge; the open tab takes focus instead of the page.
       if (prev.device?.pinLocked && this.props.device && !this.props.device.pinLocked && document.activeElement === document.body) {
         document.getElementById(tabId(tabOf(this.props.location)))?.focus()

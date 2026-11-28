@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import "@/lib/reactCompat"
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
-import { act, cleanup, fireEvent, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
+import { saveSection, submitPin } from "@/store/slices/settings"
 import { stubResizeObserver } from "../../../test/renderTab"
 import { backyard, calls, count, flush, hold, renderAt, setDevices, setRoutes, stubServer } from "../../../test/screenHarness"
 
@@ -23,9 +24,10 @@ const pinInput = () => screen.getByLabelText<HTMLInputElement>("PIN")
 const unlockButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "Unlock" })
 
 async function openFromBadge() {
-  await renderAt("/devices/d2")
+  const store = await renderAt("/devices/d2")
   fireEvent.click(screen.getByRole("button", { name: "Settings locked" }))
   await flush()
+  return store
 }
 
 // Fails if the badge does not open the dialog, or a good unlock does not close it, toast and re-read the device list.
@@ -78,4 +80,38 @@ it("waits 3 seconds after a wrong PIN", async () => {
   expect(document.activeElement).toBe(pinInput())
   fireEvent.change(pinInput(), { target: { value: "5" } })
   expect(count("POST", UNLOCK)).toBe(1)
+})
+
+// Fails if submitPin itself does not ignore a second submit while the first unlock is in flight.
+it("sends one unlock when the PIN is submitted twice", async () => {
+  const store = await openFromBadge()
+  const release = hold(`POST ${UNLOCK}`)
+  act(() => {
+    void store.dispatch(submitPin({ deviceId: "d2", pin: "1234" }))
+    void store.dispatch(submitPin({ deviceId: "d2", pin: "1234" }))
+  })
+  await flush()
+  release()
+  await flush()
+  expect(count("POST", UNLOCK)).toBe(1)
+})
+
+// Fails if a PIN dialog that a save opened sends focus to the "Settings locked" badge when it closes, not back to the control that had it.
+it("returns focus to where it was when the PIN dialog of a save is cancelled", async () => {
+  setRoutes((method, path) =>
+    method === "PATCH" && path === "/api/devices/d2/config" ? { status: 401, body: { error: "pin_required", message: "Locked." } } : undefined,
+  )
+  const store = await renderAt("/devices/d2")
+  const lights = screen.getByRole("tab", { name: "Lights" })
+  lights.focus()
+  act(() => {
+    void store.dispatch(saveSection({ deviceId: "d2", section: "device", label: "Device settings", patch: { id: { name: "Eaves" } }, after: "none" }))
+  })
+  await flush()
+  expect(screen.getByRole("dialog", { name: "Enter the settings PIN" })).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+  await flush()
+  expect(screen.queryByRole("dialog")).toBeNull()
+  // The dialog gives focus back on a timer.
+  await waitFor(() => expect(document.activeElement).toBe(lights))
 })

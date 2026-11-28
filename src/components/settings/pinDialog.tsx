@@ -16,11 +16,15 @@ export interface PinDialogProps {
   cooldownUntil: number
   onSubmit: (pin: string) => void
   onCancel: () => void
-  /** The control that opened the dialog, which gets focus back when it closes. */
+  /** The user typed; the last attempt's error should go, as a new attempt has begun. */
+  onType: () => void
+  /** The control that gets focus back when the dialog closes; null for the one that had focus when it opened. */
   returnFocus: () => HTMLElement | null
 }
 
 interface LocalProps {
+  /** What had focus when the dialog first rendered, before the dialog moved it. */
+  opener: Element | null
   pin: string
   setPin: (v: string) => void
   now: number
@@ -45,8 +49,7 @@ function send(p: BaseProps, pin: string) {
 function PinDialogView(p: Props) {
   const wait = cooling(p)
   const blocked = p.busy || wait
-  // Typing after a failed attempt hides its message, as a new attempt has begun.
-  const error = p.pin ? null : p.error
+  const error = p.error
   const slot = (i: number) =>
     cn(
       "relative flex h-12 w-12 items-center justify-center rounded-md border border-input font-mono text-lg shadow-sm transition-all",
@@ -60,7 +63,7 @@ function PinDialogView(p: Props) {
       icon="lock"
       width="max-w-sm"
       description={`${p.name} asks for its 4-digit PIN before settings can change.`}
-      returnFocus={p.returnFocus}
+      returnFocus={() => p.returnFocus() ?? (p.opener instanceof HTMLElement && p.opener.isConnected ? p.opener : null)}
       initialFocus={() => document.getElementById(PIN_INPUT_ID)}
     >
       <form className="flex flex-col items-center gap-3" noValidate onSubmit={p.onForm}>
@@ -110,12 +113,14 @@ interface Timer {
 
 /** The asking dialog for a device's settings PIN, with the wait after a wrong PIN. */
 export const PinDialog = compose<Props, PinDialogProps>(
+  withState("opener", "setOpener", () => document.activeElement),
   withState("pin", "setPin", ""),
   withState("now", "setNow", () => Date.now()),
   withHandlers<BaseProps, HandlerProps>({
     onInput: (p) => (e: ChangeEvent<HTMLInputElement>) => {
       const pin = e.target.value.replace(/\D/g, "").slice(0, 4)
       p.setPin(pin)
+      if (p.error) p.onType()
       send(p, pin)
     },
     onForm: (p) => (e: FormEvent) => {
@@ -132,6 +137,7 @@ export const PinDialog = compose<Props, PinDialogProps>(
         const left = this.props.cooldownUntil - now
         this.timer = left > 0 ? setTimeout(() => this.tick?.(), Math.min(1000, left)) : undefined
       }
+      this.tick()
     },
     componentDidUpdate(prev) {
       if (this.props.error && this.props.error !== prev.error) this.props.setPin("")
