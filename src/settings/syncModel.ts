@@ -2,7 +2,7 @@ import type { ConfigPatch, Device, SyncConfig, WledConfig } from "../../shared/a
 import { groupsText } from "./format"
 
 export type SyncDraft = { send: SyncConfig["send"]; recv: SyncConfig["recv"]; recvOn: boolean }
-export type SyncRow = { name: string; kind: "offline" | "checking" | "both" | "out" | "in"; text: string }
+export type SyncRow = { name: string; kind: "offline" | "unknown" | "checking" | "both" | "out" | "in"; text: string }
 
 export const GROUPS = [1, 2, 3, 4, 5, 6, 7, 8]
 
@@ -22,14 +22,21 @@ export const syncErrors = (d: SyncDraft): { sendGrp: string; recvGrp: string } =
   recvGrp: d.recvOn && d.recv.grp === 0 ? "Pick at least one group, or turn receiving off." : "",
 })
 
+/** Another device and its config: null while it loads, or after `failed`, a read that did not work. */
+export type SyncOther = { device: Device; config: WledConfig | null; failed?: boolean }
+
 /** Who mirrors whom, from every other device's sync groups and this one's draft. Devices that share no group are left out. */
-export function syncRows(name: string, d: SyncDraft, others: { device: Device; config: WledConfig | null }[]): SyncRow[] {
+export function syncRows(name: string, d: SyncDraft, others: SyncOther[]): SyncRow[] {
   const mySend = d.send.en ? d.send.grp : 0
   const myRecv = d.recvOn ? d.recv.grp : 0
   const rows: SyncRow[] = []
-  for (const { device, config } of others) {
+  for (const { device, config, failed } of others) {
     if (!device.online) {
       rows.push({ name: device.name, kind: "offline", text: "offline, can't check" })
+      continue
+    }
+    if (!config && failed) {
+      rows.push({ name: device.name, kind: "unknown", text: "can't check" })
       continue
     }
     if (!config) {

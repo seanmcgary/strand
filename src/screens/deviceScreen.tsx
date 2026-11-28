@@ -410,14 +410,13 @@ function syncPeerLoads(p: Props, prev: Props | null) {
   }
 }
 
-/** The other devices and their configs. A device whose config could not be read shows as one Strand can't check. */
+/** The other devices and their configs. A device whose config could not be read is marked `failed`: Strand can't check it. */
 function syncPeers(p: Props): SyncPeer[] {
   return p.devices
   .filter((o) => o.id !== p.id)
   .map((o) => {
     const config = p.settingsById[o.id]?.config
-    if (config?.status === "error" && !config.data) return { device: { ...o, online: false }, config: null }
-    return { device: o, config: config?.data ?? null }
+    return { device: o, config: config?.data ?? null, failed: config?.status === "error" }
   })
 }
 

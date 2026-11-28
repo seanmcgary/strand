@@ -30,6 +30,7 @@ const meta = {
       { device: device("d2", "Front Roof"), config: seeds.frontRoof.cfg },
       { device: device("d4", "Garage"), config: null },
       { device: device("d3", "Desk Lamp", false), config: null },
+      { device: device("d5", "Porch"), config: null, failed: true },
     ],
     dirty: false,
     saving: false,

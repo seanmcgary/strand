@@ -84,11 +84,11 @@ it("reads a device that comes online while Sync is open", async () => {
   expect(count("GET", "/api/devices/d2/config")).toBe(1)
 })
 
-// Fails if a failed read leaves the row on "checking…", is retried while Sync stays open, or is not retried when Sync opens again.
+// Fails if a failed read leaves the row on "checking…" or calls an online device offline, is retried while Sync stays open, or is not retried when Sync opens again.
 it("shows a failed read as can't check, and reads it again on reopen", async () => {
   frontRoofFails = true
   await renderAt(PATH)
-  expect(rows()).toEqual(["Front Roof · offline, can't check", "Desk Lamp · offline, can't check"])
+  expect(rows()).toEqual(["Front Roof · can't check", "Desk Lamp · offline, can't check"])
   await click(within(chips("Listen to groups")).getByRole("button", { name: "Group 3" }))
   expect(count("GET", "/api/devices/d2/config")).toBe(1)
   frontRoofFails = false

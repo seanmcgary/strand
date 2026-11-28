@@ -1,15 +1,15 @@
 import { compose, withState } from "recompose"
-import type { Device, WledConfig } from "../../../shared/apiTypes"
+import type { Device } from "../../../shared/apiTypes"
 import { CheckRow, Disclosure, SaveBar, SectionHead, SettingsCard, SwitchRow, ToggleChip } from "@/components/settings/formParts"
 import { Icon } from "@/components/ui/icon"
 import type { IconName } from "@/components/ui/iconPaths"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { FORM_MESSAGE } from "@/lib/dialogStyles"
-import { GROUPS, syncErrors, syncRows, type SyncDraft, type SyncRow } from "@/settings/syncModel"
+import { GROUPS, syncErrors, syncRows, type SyncDraft, type SyncOther, type SyncRow } from "@/settings/syncModel"
 
-/** Another device in Strand and its config, once read (null while it loads, or when it is offline). */
-export type SyncPeer = { device: Device; config: WledConfig | null }
+/** Another device in Strand and its config, once read (null while it loads, when it is offline, or when the read `failed`). */
+export type SyncPeer = SyncOther
 
 export interface SyncSectionProps {
   device: Device
@@ -157,6 +157,7 @@ const ROW_ICONS: Record<Exclude<SyncRow["kind"], "checking">, IconName> = {
   out: "arrow-right",
   in: "arrow-left",
   offline: "wifi-off",
+  unknown: "wifi-off",
 }
 
 /** Who mirrors whom, from every other device's groups and this one's draft (so it shows unsaved changes). */
@@ -171,7 +172,7 @@ export function SyncPreview({ name, draft, others }: { name: string; draft: Sync
               {r.kind === "checking" ? (
                 <Skeleton className="h-4 w-4 shrink-0" />
               ) : (
-                <Icon name={ROW_ICONS[r.kind]} className={r.kind === "offline" ? "size-4 shrink-0 text-muted-foreground" : "size-4 shrink-0 text-primary"} />
+                <Icon name={ROW_ICONS[r.kind]} className={r.kind === "offline" || r.kind === "unknown" ? "size-4 shrink-0 text-muted-foreground" : "size-4 shrink-0 text-primary"} />
               )}
               <span className="min-w-0 flex-1 text-sm">
                 <span className="font-medium">{r.name}</span>
