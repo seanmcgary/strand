@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import { Link } from "react-router-dom"
 import type { Device, WledInfo } from "../../../shared/apiTypes"
 import { AdvancedSection } from "@/components/settings/advancedSection"
+import { RemoveBlock } from "@/components/settings/deviceSection"
 import { Button } from "@/components/ui/button"
 import { BACK_LINK, buttonClass } from "@/components/ui/buttonClass"
 import { Icon } from "@/components/ui/icon"
@@ -12,9 +13,12 @@ import { SECTIONS, sectionSummary, type FormSection, type SectionId } from "@/se
 import { formKey, type SettingsDevice, type SettingsForm } from "@/store/slices/settings"
 
 const PANEL_CENTER = "flex flex-col items-center gap-3 px-6 py-14 text-center"
+const OFFLINE_DEVICE_ROW = "Offline. You can still remove it from Strand."
 
 export interface SettingsActions {
   loadConfig: (id: string) => unknown
+  /** Opens the Remove dialog. */
+  onAskRemove: () => void
 }
 
 export interface SettingsViewProps {
@@ -81,9 +85,10 @@ function SectionList({ device, online, info, settings, active }: SettingsViewPro
     <nav aria-label="Settings sections">
       <ul className="flex flex-col overflow-hidden rounded-lg border bg-card">
         {SECTIONS.map((s, i) => {
-          const disabled = !online && s.id !== "advanced"
+          // Advanced links to the device itself; Device keeps Remove, so a dead controller can go.
+          const disabled = !online && s.id !== "advanced" && s.id !== "device"
           const isActive = active === s.id
-          const text = disabled ? "Unavailable while offline" : sectionSummary(s.id, cfg, info)
+          const text = disabled ? "Unavailable while offline" : !online && s.id === "device" ? OFFLINE_DEVICE_ROW : sectionSummary(s.id, cfg, info)
           const row = cn("flex min-h-[60px] items-center gap-3 px-3 py-2.5 transition-colors", i > 0 && "border-t", isActive ? "bg-accent" : "hover:bg-accent/60")
           const inner = (
             <>
@@ -131,20 +136,20 @@ function SectionView(props: SettingsViewProps & { id: SectionId }) {
   const { id, device, online, settings, form, sections } = props
   if (id === "advanced") return <AdvancedSection device={device} />
   if (id === "system") return <>{sections.system ?? null}</>
-  // A form section: a draft on screen stays there, disabled, while the device is offline or the save runs.
-  if (form?.key === formKey(device.id, id as FormSection)) {
-    return (
-      <fieldset disabled={form.saving || !online} className="m-0 min-w-0 border-0 p-0">
-        {sections[id] ?? null}
-      </fieldset>
-    )
-  }
+  // A form section: a draft on screen stays there; the section disables its fields while the device is offline or the save runs.
+  if (form?.key === formKey(device.id, id as FormSection)) return <>{sections[id] ?? null}</>
+  const offline = (
+    <>
+      <OfflineSection />
+      {id === "device" ? <RemoveBlock onRemove={props.actions.onAskRemove} /> : null}
+    </>
+  )
   const config = settings.config
   if (config.status === "error") {
-    if (config.error?.code === "device_offline") return <OfflineSection />
+    if (config.error?.code === "device_offline") return offline
     return <LoadErrorCard message={config.error?.message ?? ""} onRetry={() => props.actions.loadConfig(device.id)} />
   }
-  return online ? <SectionSkeleton /> : <OfflineSection />
+  return online ? <SectionSkeleton /> : offline
 }
 
 /** A form section while the device is offline and no draft is open. */

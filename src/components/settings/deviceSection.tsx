@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button"
 import { Slider } from "@/components/ui/slider"
 import { Switch } from "@/components/ui/switch"
 import { INPUT } from "@/lib/dialogStyles"
-import { cn } from "@/lib/utils"
 import { deviceErrors, type DeviceDraft } from "@/settings/sections"
 
 export interface DeviceSectionProps {
@@ -12,8 +11,10 @@ export interface DeviceSectionProps {
   /** The draft differs from what the device has. */
   dirty: boolean
   saving: boolean
-  /** Saving, or the device is offline. */
+  /** Saving, or the device is offline: the fields are disabled. */
   disabled: boolean
+  /** The device is offline: Save waits for it. Remove still works. */
+  offline: boolean
   onChange: (draft: DeviceDraft) => void
   onSave: () => void
   onDiscard: () => void
@@ -22,13 +23,13 @@ export interface DeviceSectionProps {
 }
 
 /** Settings › Device: the name, what the lights do at boot, and Remove device. */
-export function DeviceSection({ draft, dirty, saving, disabled, onChange, onSave, onDiscard, onRemove }: DeviceSectionProps) {
+export function DeviceSection({ draft, dirty, saving, disabled, offline, onChange, onSave, onDiscard, onRemove }: DeviceSectionProps) {
   const name = draft.name.trim()
   const errors = deviceErrors(draft)
   return (
     <div>
       <SectionHead title="Device" description="What this controller is called and how it starts up." />
-      <div className={cn("flex flex-col gap-4", disabled && "opacity-70")}>
+      <fieldset disabled={disabled} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0 disabled:opacity-70">
         <SettingsCard>
           <Field
             id="device-name"
@@ -77,8 +78,24 @@ export function DeviceSection({ draft, dirty, saving, disabled, onChange, onSave
             />
           </div>
         </SettingsCard>
-      </div>
-      <SaveBar dirty={dirty} saving={saving} errorCount={errors.name ? 1 : 0} onSave={onSave} onDiscard={onDiscard} />
+      </fieldset>
+      <SaveBar
+        dirty={dirty}
+        saving={saving}
+        errorCount={errors.name ? 1 : 0}
+        blocked={offline ? "The device is offline." : undefined}
+        onSave={onSave}
+        onDiscard={onDiscard}
+      />
+      <RemoveBlock onRemove={onRemove} />
+    </div>
+  )
+}
+
+/** "Remove from this app" under the Device section. It works while the device is offline, so a dead controller can go. */
+export function RemoveBlock({ onRemove }: { onRemove: () => void }) {
+  return (
+    <>
       <div className="my-8 h-px w-full shrink-0 bg-border" />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-1">
@@ -89,6 +106,6 @@ export function DeviceSection({ draft, dirty, saving, disabled, onChange, onSave
           Remove device
         </Button>
       </div>
-    </div>
+    </>
   )
 }

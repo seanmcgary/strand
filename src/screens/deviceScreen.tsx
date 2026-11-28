@@ -228,7 +228,7 @@ interface Leave {
 }
 
 interface NavProps {
-  /** Navigates, unless the open form has unsaved changes and the path changes: then it asks first. Returns whether it navigated. */
+  /** Navigates, unless the path would drop the open form's unsaved changes: then it asks first. Returns whether it navigated. */
   guardedNavigate: (to: string) => boolean
 }
 
@@ -295,6 +295,19 @@ function shownSection(p: Pick<Props, "location" | "params" | "wide">): SectionId
 
 const isFormSection = (s: SectionId | null): s is FormSection => s !== null && s !== "system" && s !== "advanced"
 
+/** The form a path shows: the key of its form section, or null. Wide `/settings` shows Device. */
+function formAt(pathname: string, wide: boolean): string | null {
+  const m = pathname.match(/^\/devices\/([^/]+)\/settings(?:\/([^/]+))?\/?$/)
+  if (!m) return null
+  const section = m[2] ?? (wide ? "device" : null)
+  const known = SECTIONS.find((s) => s.id === section)?.id ?? null
+  return isFormSection(known) ? formKey(decodeURIComponent(m[1]!), known) : null
+}
+
+/** Whether going to `pathname` would drop the open form's unsaved changes. A path that shows the same form keeps them. */
+const losesDraft = (p: Pick<Props, "dirty" | "form" | "location" | "wide">, pathname: string) =>
+  p.dirty && pathname !== p.location.pathname && formAt(pathname, p.wide) !== p.form?.key
+
 /**
  * Settings: each settings path that opens, and the device coming back online
  * on one, reads the config again (and the info, which `syncLoads` already
@@ -349,9 +362,10 @@ function formSections(props: Props): Partial<Record<SectionId, ReactNode>> {
           dirty={props.dirty}
           saving={form.saving}
           disabled={form.saving || !isOnline(props)}
+          offline={!isOnline(props)}
           onChange={props.onDeviceChange}
           onSave={props.onDeviceSave}
-          onDiscard={props.formDiscarded}
+          onDiscard={() => props.formDiscarded()}
           onRemove={props.onAskRemove}
         />
       ),
@@ -524,7 +538,7 @@ export default compose<Props, Record<string, never>>(
   withState("removing", "setRemoving", null),
   withHandlers<BaseProps, NavProps>({
     guardedNavigate: (p) => (to: string) => {
-      if (p.dirty && to.split(/[?#]/)[0] !== p.location.pathname) {
+      if (losesDraft(p, to.split(/[?#]/)[0]!)) {
         p.setLeaveTo({ to, opener: document.activeElement instanceof HTMLElement ? document.activeElement : null })
         return false
       }
@@ -549,13 +563,13 @@ export default compose<Props, Record<string, never>>(
       p.setRebootOpen(false)
       p.rebootNow(p.id)
     },
-    // The leave guard for links: a click on an in-app link to another path, while the form has unsaved changes, asks first.
+    // The leave guard for links: a click on an in-app link to a path that would drop unsaved changes asks first.
     onClickCapture: (p) => (e: MouseEvent<HTMLElement>) => {
       if (!p.dirty || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
       const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a[href]") : null
       if (!a || (a.target && a.target !== "_self")) return
       const url = new URL(a.href, window.location.href)
-      if (url.origin !== window.location.origin || url.pathname === p.location.pathname) return
+      if (url.origin !== window.location.origin || !losesDraft(p, url.pathname)) return
       e.preventDefault()
       p.setLeaveTo({ to: url.pathname + url.search + url.hash, opener: a })
     },

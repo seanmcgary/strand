@@ -31,7 +31,7 @@ const meta = {
     info: seeds.backyard.info,
     settings: loaded,
     form: null,
-    actions: { loadConfig: () => {} },
+    actions: { loadConfig: () => {}, onAskRemove: () => {} },
     sections: {},
   },
 } satisfies Meta<typeof SettingsView>
@@ -45,6 +45,7 @@ export const PhoneAdvanced: Story = { args: { section: "advanced" } }
 export const WideSkeleton: Story = { args: { wide: true, settings: loading } }
 export const WideAdvanced: Story = { args: { wide: true, section: "advanced" } }
 export const WideOfflineSection: Story = { args: { wide: true, device: { ...device, online: false }, online: false, section: "sync" } }
+export const WideOfflineDevice: Story = { args: { wide: true, device: { ...device, online: false }, online: false, section: "device" } }
 export const LoadError: Story = {
   args: {
     wide: true,

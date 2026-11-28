@@ -4,7 +4,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import type { ConfigPatch } from "../../../shared/apiTypes"
 import { seeds } from "../../../test/fixtures/seeds"
-import { calls, flush, hold, renderAt, setDevices, setRoutes, stubServer, type Reply } from "../../../test/screenHarness"
+import { backyard, calls, count, flush, hold, renderAt, setDevices, setRoutes, stubServer, type Reply } from "../../../test/screenHarness"
 
 const CONFIG = "/api/devices/d1/config"
 const DEVICE = "/api/devices/d1"
@@ -19,7 +19,11 @@ const saved = (patch: ConfigPatch): Reply => {
 }
 
 beforeEach(() => {
-  stubServer((method, path, body) => (method === "PATCH" && path === CONFIG ? saved(body as ConfigPatch) : undefined))
+  stubServer((method, path, body) => {
+    if (method === "PATCH" && path === CONFIG) return saved(body as ConfigPatch)
+    if (method === "DELETE" && path === DEVICE) return { status: 204 }
+    return undefined
+  })
 })
 afterEach(() => {
   cleanup()
@@ -105,11 +109,9 @@ it("discards the draft", async () => {
   expect(screen.queryByText("Unsaved changes")).toBeNull()
 })
 
-// Fails if Cancel sends anything or loses focus, or Remove does not delete the device, go home without the leave guard, toast, or drop it from the home page.
-it("removes the device and goes home", async () => {
-  setRoutes((method, path) => (method === "DELETE" && path === DEVICE ? { status: 204 } : undefined))
+// Fails if the Remove dialog loses the design's text or decision 10's sentence, gains a close button, or its Cancel sends anything or loses focus.
+it("asks before removing, and Cancel sends nothing", async () => {
   await renderAt(PATH)
-  await typeName("Patio")
   const removeButton = screen.getByRole("button", { name: "Remove device" })
   removeButton.focus()
   fireEvent.click(removeButton)
@@ -123,19 +125,72 @@ it("removes the device and goes home", async () => {
   expect(calls.filter((c) => c.method === "DELETE")).toEqual([])
   // The dialog gives focus back on a timer.
   await waitFor(() => expect(document.activeElement).toBe(removeButton))
+})
+
+/** Opens the Remove dialog and presses Remove, with the device list read after it held. */
+async function confirmRemove() {
   fireEvent.click(screen.getByRole("button", { name: "Remove device" }))
   await flush()
-  // The device list read after the remove is held: the home page must not show the removed device meanwhile.
   setDevices([])
   hold("GET /api/devices")
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }))
   await flush()
+}
+
+/** After a remove: one DELETE, the Devices page without the device, and the toast. */
+function expectRemoved() {
   expect(calls.filter((c) => c.method === "DELETE")).toEqual([{ method: "DELETE", path: DEVICE, body: undefined }])
-  expect(screen.queryByRole("dialog", { name: "Leave without saving?" })).toBeNull()
   expect(screen.queryByRole("dialog")).toBeNull()
   expect(screen.getByRole("heading", { level: 1, name: "Devices" })).toBeTruthy()
   expect(screen.getByText("Removed Backyard from Strand")).toBeTruthy()
+  // The list read after the remove is held: the page must not show the removed device meanwhile.
   expect(screen.queryByText("Backyard")).toBeNull()
+}
+
+// Fails if Remove does not delete the device and go home, asks "Leave without saving?" for a dirty draft, or the home page still lists the device.
+it("removes the device and goes home", async () => {
+  await renderAt(PATH)
+  await typeName("Patio")
+  await confirmRemove()
+  expectRemoved()
+})
+
+// Fails if an offline device's Device section on a phone has no Remove, or Remove does not work while offline.
+it("removes an offline device on a phone", async () => {
+  setDevices([{ ...backyard, online: false }])
+  await renderAt(PATH)
+  expect(screen.getByText("Settings are unavailable while the device is offline")).toBeTruthy()
+  await confirmRemove()
+  expectRemoved()
+})
+
+// Fails if the wide Device pane of an offline device has no Remove beside the offline card, or Remove does not work while offline.
+it("removes an offline device on a wide screen", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
+  setDevices([{ ...backyard, online: false }])
+  await renderAt(PATH)
+  expect(screen.getByRole("navigation", { name: "Settings sections" })).toBeTruthy()
+  expect(screen.getByText("Settings are unavailable while the device is offline")).toBeTruthy()
+  await confirmRemove()
+  expectRemoved()
+})
+
+// Fails if Remove stays enabled, shows no spinner, or a second click sends a second DELETE while the first is in flight.
+it("sends one remove while it runs", async () => {
+  await renderAt(PATH)
+  fireEvent.click(screen.getByRole("button", { name: "Remove device" }))
+  await flush()
+  hold(`DELETE ${DEVICE}`)
+  const remove = within(screen.getByRole("dialog")).getByRole<HTMLButtonElement>("button", { name: "Remove" })
+  fireEvent.click(remove)
+  await flush()
+  expect(remove.disabled).toBe(true)
+  expect(remove.querySelector("svg")).toBeTruthy()
+  // Past the disabled button: the handler must ignore a second Remove on its own.
+  remove.disabled = false
+  fireEvent.click(remove)
+  await flush()
+  expect(count("DELETE", DEVICE)).toBe(1)
 })
 
 // Fails if a failed remove closes the dialog, leaves Remove disabled, or does not say why.

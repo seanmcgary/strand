@@ -75,12 +75,15 @@ it("names an unknown section", async () => {
   expect(screen.getByRole("link", { name: "Back to settings" }).getAttribute("href")).toBe("/devices/d1/settings")
 })
 
-// Fails if an offline device's rows stay links, or Advanced is disabled with them.
-it("disables every section but Advanced while offline", async () => {
+// Fails if an offline device's rows stay links, or Device (which keeps Remove) or Advanced is disabled with them.
+it("disables every section but Device and Advanced while offline", async () => {
   setDevices([{ ...backyard, online: false }])
   await renderAt("/devices/d1/settings")
-  expect(sections().getAllByText("Unavailable while offline")).toHaveLength(5)
-  expect(sections().getAllByRole("link").map((a) => a.textContent)).toEqual(["AdvancedOpen the WLED settings for everything else"])
+  expect(sections().getAllByText("Unavailable while offline")).toHaveLength(4)
+  expect(sections().getAllByRole("link").map((a) => a.textContent)).toEqual([
+    "DeviceOffline. You can still remove it from Strand.",
+    "AdvancedOpen the WLED settings for everything else",
+  ])
   expect(count("GET", CONFIG)).toBe(0)
 })
 
@@ -157,6 +160,22 @@ it("asks before a link leaves unsaved changes", async () => {
   expect(leaveDialog()).toBeNull()
   expect(screen.getByRole("heading", { level: 2, name: "Device" })).toBeTruthy()
   expect(nameInput().value).toBe("Edited")
+  fireEvent.click(screen.getByRole("link", { name: "Devices" }))
+  await flush()
+  fireEvent.click(screen.getByRole("button", { name: "Discard changes" }))
+  await flush()
+  expect(screen.getByRole("heading", { level: 1, name: "Devices" })).toBeTruthy()
+})
+
+// Fails if the guard asks before a link to a path that shows the same form, whose draft survives the move.
+it("does not ask before a link that keeps the form", async () => {
+  wide()
+  await editName("/devices/d1/settings")
+  fireEvent.click(sections().getByRole("link", { name: /^Device/ }))
+  await flush()
+  expect(leaveDialog()).toBeNull()
+  expect(sections().getByRole("link", { name: /^Device/ }).getAttribute("aria-current")).toBe("page")
+  expect(nameInput().value).toBe("Edited")
 })
 
 // Fails if a tab key or tab click leaves unsaved changes without asking, focus is lost, or Discard does not go where the user was going.
@@ -194,6 +213,8 @@ it("keeps the draft while the device is offline", async () => {
   await flush()
   expect(screen.getByRole("group").hasAttribute("disabled")).toBe(true)
   expect(nameInput().value).toBe("Edited")
+  expect(screen.getByText("The device is offline.")).toBeTruthy()
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Remove device" }).disabled).toBe(false)
   setDevices([backyard])
   await act(async () => {
     vi.advanceTimersByTime(15_000)
