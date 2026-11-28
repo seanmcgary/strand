@@ -20,6 +20,7 @@ import { NetworkSection } from "@/components/settings/networkSection"
 import { PinDialog } from "@/components/settings/pinDialog"
 import { CopyDialog, LeaveDialog, RemoveDialog } from "@/components/settings/settingsDialogs"
 import { SettingsView } from "@/components/settings/settingsView"
+import { SyncSection, type SyncPeer } from "@/components/settings/syncSection"
 import { SystemSection } from "@/components/settings/systemSection"
 import { Icon } from "@/components/ui/icon"
 import type { IconName } from "@/components/ui/iconPaths"
@@ -75,6 +76,7 @@ import {
 import { ledPatch, type LedDraft } from "@/settings/ledModel"
 import { netPatch, reconnectTarget, type NetDraft } from "@/settings/netModel"
 import { SECTIONS, devicePatch, draftFor, type DeviceDraft, type FormSection, type SectionId } from "@/settings/sections"
+import { syncPatch, type SyncDraft } from "@/settings/syncModel"
 import {
   cancelPin,
   draftChanged,
@@ -99,6 +101,7 @@ import {
   type SaveAfter,
   type SettingsDevice,
   type SettingsForm,
+  type SettingsState,
 } from "@/store/slices/settings"
 import { toast, type ToastItem } from "@/store/slices/toasts"
 
@@ -144,6 +147,10 @@ interface StateProps {
   /** The open form has unsaved changes. */
   dirty: boolean
   device: Device | null
+  /** Every device in Strand. */
+  devices: Device[]
+  /** Every device's settings loads; Sync reads the other devices' configs. */
+  settingsById: SettingsState["byId"]
   devicesStatus: RootState["devices"]["status"]
   devicesError: ThunkError | null
   entry: DevicePageEntry
@@ -281,6 +288,8 @@ interface HandlerProps {
   onNetSave: (after: SaveAfter) => void
   /** Scans for Wi-Fi networks; rejects with the error message. */
   onNetScan: () => Promise<WifiNetwork[]>
+  onSyncChange: (draft: SyncDraft) => void
+  onSyncSave: () => void
   onCopy: (text: string, what: string) => void
   onAskRemove: () => void
   onRemoveCancel: () => void
@@ -377,6 +386,33 @@ function syncSettings(p: Props, prev: Props | null) {
   if (p.form?.key !== key && !closes) p.formOpened({ key, base: draftFor(section, config.data) })
 }
 
+/**
+ * Sync's "Devices in sync" preview reads the other devices' configs. Opening
+ * Sync reads each online one whose config is not loaded; a device that comes
+ * online while Sync is open is read then. A loaded config is not read again.
+ */
+function syncPeerLoads(p: Props, prev: Props | null) {
+  if (shownSection(p) !== "sync") return
+  const opened = !prev || prev.id !== p.id || shownSection(prev) !== "sync"
+  for (const o of p.devices) {
+    if (o.id === p.id || !o.online) continue
+    const wasOnline = !!prev?.devices.find((x) => x.id === o.id)?.online
+    const config = p.settingsById[o.id]?.config
+    if ((opened || !wasOnline) && !config?.data && config?.status !== "loading") p.loadConfig(o.id)
+  }
+}
+
+/** The other devices and their configs. A device whose config could not be read shows as one Strand can't check. */
+function syncPeers(p: Props): SyncPeer[] {
+  return p.devices
+  .filter((o) => o.id !== p.id)
+  .map((o) => {
+    const config = p.settingsById[o.id]?.config
+    if (config?.status === "error" && !config.data) return { device: { ...o, online: false }, config: null }
+    return { device: o, config: config?.data ?? null }
+  })
+}
+
 /** The selected tab, for a dialog opened from a tab: by the time it closes, the selection may have moved. */
 const selectedTab = () => document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
 
@@ -467,6 +503,25 @@ function formSections(props: Props): Partial<Record<SectionId, ReactNode>> {
           onSave={props.onNetSave}
           onDiscard={() => props.formDiscarded()}
           onScan={props.onNetScan}
+        />
+      ),
+    }
+  }
+  if (draft.section === "sync") {
+    return {
+      system,
+      sync: (
+        <SyncSection
+          device={props.device!}
+          draft={draft.v}
+          others={syncPeers(props)}
+          dirty={props.dirty}
+          saving={form.saving}
+          disabled={form.saving || !isOnline(props)}
+          offline={!isOnline(props)}
+          onChange={props.onSyncChange}
+          onSave={props.onSyncSave}
+          onDiscard={() => props.formDiscarded()}
         />
       ),
     }
@@ -615,6 +670,8 @@ const mapState = (state: RootState, own: RouterProps): StateProps => {
     form: state.settings.form,
     dirty: selectFormDirty(state),
     device: state.devices.list.find((d) => d.id === id) ?? null,
+    devices: state.devices.list,
+    settingsById: state.settings.byId,
     devicesStatus: state.devices.status,
     devicesError: state.devices.error,
     entry: selectDevicePage(state, id),
@@ -740,6 +797,13 @@ export default compose<Props, Record<string, never>>(
         apName: patch.ap?.ssid ?? base.ap.ssid,
       })
     },
+    onSyncChange: (p) => (draft: SyncDraft) => {
+      p.draftChanged({ section: "sync", v: draft })
+    },
+    onSyncSave: (p) => () => {
+      if (p.form?.draft.section !== "sync") return
+      p.saveSection({ deviceId: p.id, section: "sync", label: "Sync settings", patch: syncPatch(p.form.draft.v), after: "none" })
+    },
     onNetScan: (p) => async () => {
       const res = await p.scanNetworks(p.id)
       if (scanNetworks.rejected.match(res)) throw new Error(res.payload?.message ?? "")
@@ -780,6 +844,7 @@ export default compose<Props, Record<string, never>>(
       this.props.fetchDevices()
       syncLoads(this.props, null)
       syncSettings(this.props, null)
+      syncPeerLoads(this.props, null)
       this.timer = tabOf(this.props.location) === "settings" ? setInterval(() => this.props.fetchDevices(), REFRESH_MS) : undefined
       const mq = globalThis.matchMedia?.(WIDE)
       if (!mq) return
@@ -811,6 +876,7 @@ export default compose<Props, Record<string, never>>(
       }
       syncLoads(this.props, prev)
       syncSettings(this.props, prev)
+      syncPeerLoads(this.props, prev)
       const settingsOpen = tabOf(this.props.location) === "settings"
       if (settingsOpen && !this.timer) this.timer = setInterval(() => this.props.fetchDevices(), REFRESH_MS)
       if (!settingsOpen && this.timer) {
