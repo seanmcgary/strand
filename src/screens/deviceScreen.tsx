@@ -5,7 +5,7 @@ import type { KeyboardEvent, MouseEvent, ReactNode } from "react"
 import { connect } from "react-redux"
 import { Link } from "react-router-dom"
 import { compose, lifecycle, withHandlers, withState } from "recompose"
-import type { Device, StrandView } from "../../shared/apiTypes"
+import type { Device, StrandView, WifiNetwork } from "../../shared/apiTypes"
 import { AppHeader } from "@/components/appHeader"
 import { page } from "@/lib/pageLayout"
 import { DeviceBanners } from "@/components/device/deviceBanners"
@@ -16,6 +16,7 @@ import { LightsTab } from "@/components/lights/lightsTab"
 import { PresetsTab } from "@/components/presets/presetsTab"
 import { DeviceSection } from "@/components/settings/deviceSection"
 import { LedHardware } from "@/components/settings/ledSection"
+import { NetworkSection } from "@/components/settings/networkSection"
 import { PinDialog } from "@/components/settings/pinDialog"
 import { CopyDialog, LeaveDialog, RemoveDialog } from "@/components/settings/settingsDialogs"
 import { SettingsView } from "@/components/settings/settingsView"
@@ -72,6 +73,7 @@ import {
   type DevicePresets,
 } from "@/store/slices/presets"
 import { ledPatch, type LedDraft } from "@/settings/ledModel"
+import type { NetDraft } from "@/settings/netModel"
 import { SECTIONS, devicePatch, draftFor, type DeviceDraft, type FormSection, type SectionId } from "@/settings/sections"
 import {
   cancelPin,
@@ -86,6 +88,7 @@ import {
   openPin,
   pinTyped,
   saveSection,
+  scanNetworks,
   selectFormDirty,
   selectSettings,
   submitPin,
@@ -194,6 +197,7 @@ const actions = {
   draftChanged,
   formDiscarded,
   saveSection,
+  scanNetworks,
   removeDevice,
   toast,
 }
@@ -265,6 +269,9 @@ interface HandlerProps {
   onLedSave: () => void
   /** Reads the LED capabilities and pins again, whichever failed. */
   onLedRetry: () => void
+  onNetChange: (draft: NetDraft) => void
+  /** Scans for Wi-Fi networks; rejects with the error message. */
+  onNetScan: () => Promise<WifiNetwork[]>
   onCopy: (text: string, what: string) => void
   onAskRemove: () => void
   onRemoveCancel: () => void
@@ -430,6 +437,27 @@ function formSections(props: Props): Partial<Record<SectionId, ReactNode>> {
           onDiscard={() => props.formDiscarded()}
           onUnlock={props.onUnlock}
           onRetry={props.onLedRetry}
+        />
+      ),
+    }
+  }
+  if (draft.section === "network" && form.base.section === "network") {
+    return {
+      system,
+      network: (
+        <NetworkSection
+          device={props.device!}
+          draft={draft.v}
+          base={form.base.v}
+          info={props.entry.info}
+          dirty={props.dirty}
+          saving={form.saving}
+          disabled={form.saving || !isOnline(props)}
+          offline={!isOnline(props)}
+          onChange={props.onNetChange}
+          onSave={() => undefined}
+          onDiscard={() => props.formDiscarded()}
+          onScan={props.onNetScan}
         />
       ),
     }
@@ -679,6 +707,14 @@ export default compose<Props, Record<string, never>>(
     onLedRetry: (p) => () => {
       if (p.settings.caps.status === "error") p.loadCaps(p.id)
       if (p.settings.pins.status === "error") p.loadPins(p.id)
+    },
+    onNetChange: (p) => (draft: NetDraft) => {
+      p.draftChanged({ section: "network", v: draft })
+    },
+    onNetScan: (p) => async () => {
+      const res = await p.scanNetworks(p.id)
+      if (scanNetworks.rejected.match(res)) throw new Error(res.payload?.message ?? "")
+      return res.payload
     },
     // Copies inside the click, which browsers require. A blocked or missing clipboard shows the text to select by hand.
     onCopy: (p) => (text: string, what: string) => {

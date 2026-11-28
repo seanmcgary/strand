@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react"
-import { ConfirmLedDialog, CopyDialog, LeaveDialog, RemoveDialog } from "@/components/settings/settingsDialogs"
+import { seeds } from "../../../test/fixtures/seeds"
+import { ConfirmLedDialog, CopyDialog, LeaveDialog, RemoveDialog, ScanDialog } from "@/components/settings/settingsDialogs"
 
 const meta = { title: "Settings/Dialogs" } satisfies Meta
 export default meta
@@ -32,4 +33,32 @@ export const ConfirmLed: Story = {
       returnFocus={() => null}
     />
   ),
+}
+
+const airwaves = [...seeds.backyard.networks].sort((a, b) => b.rssi - a.rssi)
+
+export const Scanning: Story = {
+  render: () => <ScanDialog nets={null} error={null} onRescan={noop} onPick={noop} onClose={noop} returnFocus={() => null} />,
+}
+
+export const Scanned: Story = {
+  render: () => <ScanDialog nets={airwaves} error={null} onRescan={noop} onPick={noop} onClose={noop} returnFocus={() => null} />,
+}
+
+export const ScannedForSavedPassword: Story = {
+  render: () => (
+    <ScanDialog
+      nets={airwaves}
+      error={null}
+      openReason="To join an open network, add it as a new network."
+      onRescan={noop}
+      onPick={noop}
+      onClose={noop}
+      returnFocus={() => null}
+    />
+  ),
+}
+
+export const ScanFailed: Story = {
+  render: () => <ScanDialog nets={null} error="Backyard isn't responding." onRescan={noop} onPick={noop} onClose={noop} returnFocus={() => null} />,
 }

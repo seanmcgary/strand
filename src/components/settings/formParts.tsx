@@ -1,5 +1,5 @@
-import type { ReactNode } from "react"
-import { compose, withState } from "recompose"
+import type { KeyboardEvent, ReactNode } from "react"
+import { compose, withHandlers, withState } from "recompose"
 import { Spinner } from "@/components/dialogShell"
 import { badgeClass } from "@/components/ui/badgeClass"
 import { Button } from "@/components/ui/button"
@@ -104,13 +104,24 @@ interface ConsequenceProps {
   kind: keyof typeof CONSEQUENCES
 }
 
-function ConsequenceView({ kind, tipId }: ConsequenceProps & { tipId: string }) {
+interface ConsequenceState {
+  tipId: string
+  open: boolean
+  setOpen: (v: boolean) => void
+}
+
+interface ConsequenceHandlers {
+  onKeyDown: (e: KeyboardEvent<HTMLElement>) => void
+  onOpenChange: (open: boolean) => void
+}
+
+function ConsequenceView({ kind, tipId, open, onKeyDown, onOpenChange }: ConsequenceProps & ConsequenceState & ConsequenceHandlers) {
   const c = CONSEQUENCES[kind]
   return (
     <>
-      <Tooltip>
+      <Tooltip open={open} onOpenChange={onOpenChange}>
         <TooltipTrigger asChild>
-          <span tabIndex={0} aria-describedby={tipId} className={badgeClass(c.variant, "cursor-help")}>
+          <span tabIndex={0} aria-describedby={tipId} className={badgeClass(c.variant, "cursor-help")} onKeyDown={onKeyDown}>
             <Icon name={c.icon} />
             {c.label}
           </span>
@@ -124,9 +135,25 @@ function ConsequenceView({ kind, tipId }: ConsequenceProps & { tipId: string }) 
   )
 }
 
-/** The "Reconnects" or "After reboot" badge next to a field's label. Hover or focus shows what it means. */
-export const Consequence = compose<ConsequenceProps & { tipId: string }, ConsequenceProps>(
+/**
+ * The "Reconnects" or "After reboot" badge next to a field's label. Hover or focus shows what it means.
+ * The tip stays open while the badge has focus: Tab onto a badge below the fold scrolls the page
+ * (smoothly, for up to a second), and Radix closes a tooltip whose trigger scrolls. Escape closes it.
+ */
+export const Consequence = compose<ConsequenceProps & ConsequenceState & ConsequenceHandlers, ConsequenceProps>(
   withState("tipId", "setTipId", () => `consequence-${++consequenceCount}`),
+  withState("open", "setOpen", false),
+  withHandlers<ConsequenceProps & ConsequenceState, ConsequenceHandlers>({
+    onKeyDown: (p) => (e: KeyboardEvent<HTMLElement>) => {
+      if (e.key === "Escape" && p.open) p.setOpen(false)
+    },
+    onOpenChange: (p) => (open: boolean) => {
+      // Radix adds its content's id to the trigger's `aria-describedby` while the tip is open.
+      const focused = !!document.activeElement?.getAttribute("aria-describedby")?.split(" ").includes(p.tipId)
+      if (!open && focused) return
+      p.setOpen(open)
+    },
+  }),
 )(ConsequenceView)
 
 export interface DisclosureProps {

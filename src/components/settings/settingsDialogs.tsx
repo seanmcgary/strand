@@ -1,6 +1,11 @@
+import type { WifiNetwork } from "../../../shared/apiTypes"
 import { DialogShell, Spinner } from "@/components/dialogShell"
+import { SignalBars } from "@/components/settings/formParts"
 import { Button } from "@/components/ui/button"
 import { DialogFooter } from "@/components/ui/dialog"
+import { Icon } from "@/components/ui/icon"
+import { Skeleton } from "@/components/ui/skeleton"
+import { cn } from "@/lib/utils"
 
 export interface LeaveDialogProps {
   /** Stays on the section with the draft. Escape does the same. */
@@ -134,6 +139,86 @@ export function ConfirmLedDialog({ lines, onKeep, onSave, returnFocus }: Confirm
           Save outputs
         </Button>
       </DialogFooter>
+    </DialogShell>
+  )
+}
+
+const SCAN_ROW =
+  "flex h-auto min-h-12 w-full items-center justify-start gap-3 whitespace-normal rounded-md px-2 py-2 text-left font-normal hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+
+export interface ScanDialogProps {
+  /** The networks found, strongest first; null while scanning or after an error. */
+  nets: WifiNetwork[] | null
+  /** The scan's error message. */
+  error: string | null
+  /** Why open networks can't be picked for this entry, if they can't. */
+  openReason?: string
+  onRescan: () => void
+  onPick: (net: WifiNetwork) => void
+  /** Closes the dialog. Escape does the same. */
+  onClose: () => void
+  /** The Scan button, or the password field after a pick that needs one. */
+  returnFocus: () => HTMLElement | null
+}
+
+/** The networks a device can hear, to fill in a Wi-Fi entry's name. */
+export function ScanDialog({ nets, error, openReason, onRescan, onPick, onClose, returnFocus }: ScanDialogProps) {
+  const busy = !nets && !error
+  return (
+    <DialogShell title="Choose a network" description="Networks this device can hear right now." returnFocus={returnFocus} onClose={onClose}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[13px] text-muted-foreground" aria-live="polite">
+          {nets ? `${nets.length} networks` : busy ? "Scanning… this takes a few seconds." : ""}
+        </span>
+        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onRescan}>
+          <Icon name="rotate-cw" className={cn("size-4", busy && "motion-safe:animate-spin")} />
+          Scan again
+        </Button>
+      </div>
+      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      <ul className="-mx-2 flex flex-col">
+        {nets
+          ? nets.map((n, i) => {
+              const fiveG = n.channel > 14
+              return (
+                <li key={`${i}:${n.ssid}`}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="inline"
+                    className={SCAN_ROW}
+                    disabled={fiveG}
+                    reason={!fiveG && n.enc === 0 ? openReason : undefined}
+                    onClick={() => onPick(n)}
+                  >
+                    <SignalBars rssi={n.rssi} />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate font-medium">{n.ssid}</span>
+                      <span className="text-xs tabular-nums text-muted-foreground">
+                        {fiveG ? "5 GHz · not supported by this chip" : `Channel ${n.channel} · ${n.rssi} dBm`}
+                      </span>
+                    </span>
+                    {n.enc > 0 ? (
+                      <span role="img" aria-label="Secured">
+                        <Icon name="lock" className="size-4 text-muted-foreground" />
+                      </span>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">Open</span>
+                    )}
+                  </Button>
+                </li>
+              )
+            })
+          : busy
+            ? [0, 1, 2, 3].map((k) => (
+                <li key={k} className="flex items-center gap-3 px-2 py-3">
+                  <Skeleton className="h-4 flex-1" />
+                  <Skeleton className="h-4 w-12" />
+                </li>
+              ))
+            : null}
+      </ul>
+      <p className="text-[13px] text-muted-foreground">Hidden network? Close this and type its name.</p>
     </DialogShell>
   )
 }
