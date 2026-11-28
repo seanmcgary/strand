@@ -65,13 +65,10 @@ it("selects Presets from the query", async () => {
   expect(tab("Presets").getAttribute("aria-selected")).toBe("true")
 })
 
-// Fails if the settings route or SettingsPanel's link to the device's own settings page is missing.
-it("selects Settings on the settings path and links to the WLED settings page", async () => {
-  await renderAt("/devices/d1/settings")
+// Fails if a settings section's path does not select the Settings tab.
+it("selects Settings on a settings section's path", async () => {
+  await renderAt("/devices/d1/settings/advanced")
   expect(tab("Settings").getAttribute("aria-selected")).toBe("true")
-  const link = screen.getByRole("link", { name: "Open WLED Advanced UI" })
-  expect(link.getAttribute("href")).toBe("http://wled-backyard.local/settings")
-  expect(link.getAttribute("target")).toBe("_blank")
 })
 
 // Fails if an Advanced UI link drops a port other than 80 from the device's address.
@@ -81,7 +78,7 @@ it("keeps the device's port in both Advanced UI links", async () => {
   await renderAt("/devices/d1")
   expect(screen.getByRole("link", { name: "Open WLED Advanced UI" }).getAttribute("href")).toBe("http://wled-backyard.local:8080/settings")
   cleanup()
-  await renderAt("/devices/d1/settings")
+  await renderAt("/devices/d1/settings/advanced")
   expect(screen.getByRole("link", { name: "Open WLED Advanced UI" }).getAttribute("href")).toBe("http://wled-backyard.local:8080/settings")
   expect(screen.getByText("http://wled-backyard.local:8080/settings")).toBeTruthy()
 })

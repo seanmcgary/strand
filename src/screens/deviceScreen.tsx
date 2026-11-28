@@ -1,7 +1,7 @@
 // `compose(...)` runs at module-eval and touches `React.createFactory` under
 // React 19 -- this shim must run first.
 import "@/lib/reactCompat"
-import type { KeyboardEvent } from "react"
+import type { KeyboardEvent, MouseEvent } from "react"
 import { connect } from "react-redux"
 import { Link } from "react-router-dom"
 import { compose, lifecycle, withHandlers, withState } from "recompose"
@@ -11,10 +11,12 @@ import { page } from "@/lib/pageLayout"
 import { DeviceBanners } from "@/components/device/deviceBanners"
 import { DevicesLoadError } from "@/components/devices/deviceCard"
 import { DeviceHeader, UNLOCK_BADGE_ID } from "@/components/device/deviceHeader"
-import { SettingsPanel } from "@/components/device/settingsPanel"
+import { RebootDialog } from "@/components/device/rebootDialog"
 import { LightsTab } from "@/components/lights/lightsTab"
 import { PresetsTab } from "@/components/presets/presetsTab"
 import { PinDialog } from "@/components/settings/pinDialog"
+import { LeaveDialog } from "@/components/settings/settingsDialogs"
+import { SettingsView } from "@/components/settings/settingsView"
 import { Icon } from "@/components/ui/icon"
 import type { IconName } from "@/components/ui/iconPaths"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -66,7 +68,22 @@ import {
   selectPresets,
   type DevicePresets,
 } from "@/store/slices/presets"
-import { cancelPin, openPin, pinTyped, submitPin, type PinState } from "@/store/slices/settings"
+import { SECTIONS, draftFor, type FormSection, type SectionId } from "@/settings/sections"
+import {
+  cancelPin,
+  formClosed,
+  formKey,
+  formOpened,
+  loadConfig,
+  openPin,
+  pinTyped,
+  selectFormDirty,
+  selectSettings,
+  submitPin,
+  type PinState,
+  type SettingsDevice,
+  type SettingsForm,
+} from "@/store/slices/settings"
 import { toast, type ToastItem } from "@/store/slices/toasts"
 
 type Tab = "lights" | "presets" | "settings"
@@ -93,6 +110,11 @@ function tabPath(id: string, tab: Tab): string {
   return base
 }
 
+/** The settings split view starts at this width (the design's `S.desktop`). */
+const WIDE = "(min-width: 900px)"
+/** How often the device list is read again while Settings is open, so a device that drops or comes back shows it. */
+const REFRESH_MS = 15_000
+
 /** The open tab: Settings under `/settings`, Presets for `?tab=presets`, else Lights. */
 function tabOf(location: { pathname: string; search: string }): Tab {
   if (/\/devices\/[^/]+\/settings(\/|$)/.test(location.pathname)) return "settings"
@@ -101,6 +123,10 @@ function tabOf(location: { pathname: string; search: string }): Tab {
 
 interface StateProps {
   id: string
+  settings: SettingsDevice
+  form: SettingsForm | null
+  /** The open form has unsaved changes. */
+  dirty: boolean
   device: Device | null
   devicesStatus: RootState["devices"]["status"]
   devicesError: ThunkError | null
@@ -151,6 +177,9 @@ const actions = {
   submitPin,
   cancelPin,
   pinTyped,
+  loadConfig,
+  formOpened,
+  formClosed,
   toast,
 }
 /** What dispatching each action returns: a thunk's own result, else the action. */
@@ -165,19 +194,42 @@ interface LocalProps {
   setRetrying: (v: boolean) => void
   rebootOpen: boolean
   setRebootOpen: (v: boolean) => void
+  /** The control that opened the reboot dialog. */
+  rebootFrom: HTMLElement | null
+  setRebootFrom: (v: HTMLElement | null) => void
+  /** At least 900 px wide. */
+  wide: boolean
+  setWide: (v: boolean) => void
+  /** Where the user tried to go with unsaved changes, and the link or tab they used. */
+  leaveTo: Leave | null
+  setLeaveTo: (v: Leave | null) => void
+}
+
+interface Leave {
+  to: string
+  opener: HTMLElement | null
+}
+
+interface NavProps {
+  /** Navigates, unless the open form has unsaved changes and the path changes: then it asks first. Returns whether it navigated. */
+  guardedNavigate: (to: string) => boolean
 }
 
 interface HandlerProps {
   onPower: (on: boolean) => void
   onRetry: () => void
+  onAskReboot: () => void
   onReboot: () => void
+  onClickCapture: (e: MouseEvent<HTMLElement>) => void
+  onLeaveKeep: () => void
+  onLeaveDiscard: () => void
   onTabKey: (e: KeyboardEvent<HTMLElement>) => void
   onUnlock: () => void
   onPinSubmit: (pin: string) => void
 }
 
 type BaseProps = RouterProps & StateProps & ActionProps & LocalProps
-type Props = BaseProps & HandlerProps
+type Props = BaseProps & NavProps & HandlerProps
 
 const isOnline = (p: Pick<StateProps, "device" | "entry">) => !!p.device?.online && !p.entry.rebooting
 
@@ -206,12 +258,59 @@ function syncLoads(p: Props, prev: Props | null) {
   if (presetsOpen && !presetsWereOpen) p.loadPresets(p.id)
 }
 
+/** The section in the path: its first part after `/settings/`, or null. */
+function sectionOf(p: Pick<Props, "location" | "params">): string | null {
+  if (tabOf(p.location) !== "settings") return null
+  return p.params["*"]?.split("/")[0] || null
+}
+
+/** The section on screen: the path's, or Device beside the list when wide. Null for the phone list and an unknown section. */
+function shownSection(p: Pick<Props, "location" | "params" | "wide">): SectionId | null {
+  const section = sectionOf(p)
+  if (section === null) return tabOf(p.location) === "settings" && p.wide ? "device" : null
+  return SECTIONS.find((s) => s.id === section)?.id ?? null
+}
+
+const isFormSection = (s: SectionId | null): s is FormSection => s !== null && s !== "system" && s !== "advanced"
+
+/**
+ * Settings: each settings path that opens, and the device coming back online
+ * on one, reads the config again (and the info, which `syncLoads` already
+ * reads when the device comes online). A path change closes the form. Once the
+ * config is in, the shown form section opens its form; a form already open
+ * keeps its draft.
+ */
+function syncSettings(p: Props, prev: Props | null) {
+  const pathChanged = !!prev && (prev.id !== p.id || prev.location.pathname !== p.location.pathname)
+  if (pathChanged && p.form) p.formClosed()
+  const open = isOnline(p) && tabOf(p.location) === "settings"
+  const sameOnline = !!prev && prev.id === p.id && isOnline(prev)
+  const wasOpen = sameOnline && tabOf(prev!.location) === "settings"
+  if (open && (!wasOpen || pathChanged)) {
+    p.loadConfig(p.id)
+    if (sameOnline) p.loadInfo(p.id)
+    // These props predate the load; the form opens when the new config is in.
+    return
+  }
+  const section = shownSection(p)
+  const config = p.settings.config
+  if (!isFormSection(section) || config.status !== "ok" || !config.data) return
+  const key = formKey(p.id, section)
+  if (p.form?.key !== key && !(pathChanged && p.form)) p.formOpened({ key, base: draftFor(section, config.data) })
+}
+
+/** The selected tab, for a dialog opened from a tab: by the time it closes, the selection may have moved. */
+const selectedTab = () => document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+
 /**
  * Where focus goes when the PIN dialog closes. Decided while it renders: by
  * the time it closes, `pin` is already null. When a save opened it, focus goes
  * back to what had it (null tells the dialog so); else the badge opened it.
  */
 const pinReturnFocus = (pin: PinState) => (pin.pending ? () => null : () => document.getElementById(UNLOCK_BADGE_ID))
+
+/** Focus after the leave dialog: the link that opened it, or for a tab, whichever tab is selected by then. */
+const leaveReturnFocus = (leave: Leave) => () => (leave.opener?.getAttribute("role") === "tab" ? selectedTab() : leave.opener)
 
 export function DeviceScreenView(props: Props) {
   const { device, entry, toasts } = props
@@ -260,11 +359,9 @@ export function DeviceScreenView(props: Props) {
           live={!!entry.info?.live}
           pending={entry.pending}
           retrying={props.retrying}
-          rebootOpen={props.rebootOpen}
           now={props.now}
           onRetry={props.onRetry}
-          onRebootOpenChange={props.setRebootOpen}
-          onReboot={props.onReboot}
+          onAskReboot={props.onAskReboot}
         />
         <div role="tablist" aria-label="Device views" className={`${TABS_LIST} mt-5`} onKeyDown={props.onTabKey}>
           {TABS.map((t) => (
@@ -291,7 +388,19 @@ export function DeviceScreenView(props: Props) {
             {tab === t.id && t.id === "presets" ? (
               <PresetsTab device={device} offline={!isOnline(props)} lights={props.lights} presets={props.presets} strand={props.strand} actions={props} />
             ) : null}
-            {tab === t.id && t.id === "settings" ? <SettingsPanel device={device} /> : null}
+            {tab === t.id && t.id === "settings" ? (
+              <SettingsView
+                device={device}
+                online={isOnline(props)}
+                wide={props.wide}
+                section={sectionOf(props)}
+                info={entry.info}
+                settings={props.settings}
+                form={props.form}
+                actions={props}
+                sections={{}}
+              />
+            ) : null}
           </div>
         ))}
         {props.pin ? (
@@ -306,11 +415,19 @@ export function DeviceScreenView(props: Props) {
             returnFocus={pinReturnFocus(props.pin)}
           />
         ) : null}
+        <RebootDialog
+          name={device.name}
+          open={props.rebootOpen}
+          onOpenChange={props.setRebootOpen}
+          onReboot={props.onReboot}
+          returnFocus={() => props.rebootFrom}
+        />
+        {props.leaveTo ? <LeaveDialog onKeep={props.onLeaveKeep} onDiscard={props.onLeaveDiscard} returnFocus={leaveReturnFocus(props.leaveTo)} /> : null}
       </main>
     )
   }
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-screen bg-background text-foreground" onClickCapture={props.onClickCapture}>
       <AppHeader toasts={toasts} />
       {body}
     </div>
@@ -321,6 +438,9 @@ const mapState = (state: RootState, own: RouterProps): StateProps => {
   const id = own.params.id ?? ""
   return {
     id,
+    settings: selectSettings(state, id),
+    form: state.settings.form,
+    dirty: selectFormDirty(state),
     device: state.devices.list.find((d) => d.id === id) ?? null,
     devicesStatus: state.devices.status,
     devicesError: state.devices.error,
@@ -341,7 +461,20 @@ export default compose<Props, Record<string, never>>(
   withState("now", "setNow", () => Date.now()),
   withState("retrying", "setRetrying", false),
   withState("rebootOpen", "setRebootOpen", false),
-  withHandlers<BaseProps, HandlerProps>({
+  withState("rebootFrom", "setRebootFrom", null),
+  withState("wide", "setWide", () => !!globalThis.matchMedia?.(WIDE).matches),
+  withState("leaveTo", "setLeaveTo", null),
+  withHandlers<BaseProps, NavProps>({
+    guardedNavigate: (p) => (to: string) => {
+      if (p.dirty && to.split(/[?#]/)[0] !== p.location.pathname) {
+        p.setLeaveTo({ to, opener: document.activeElement instanceof HTMLElement ? document.activeElement : null })
+        return false
+      }
+      p.navigate(to)
+      return true
+    },
+  }),
+  withHandlers<BaseProps & NavProps, HandlerProps>({
     onPower: (p) => (on: boolean) => {
       p.setPower({ id: p.id, on })
     },
@@ -350,9 +483,32 @@ export default compose<Props, Record<string, never>>(
       await p.retryDevice(p.id)
       p.setRetrying(false)
     },
+    onAskReboot: (p) => () => {
+      p.setRebootFrom(document.activeElement instanceof HTMLElement ? document.activeElement : null)
+      p.setRebootOpen(true)
+    },
     onReboot: (p) => () => {
       p.setRebootOpen(false)
       p.rebootNow(p.id)
+    },
+    // The leave guard for links: a click on an in-app link to another path, while the form has unsaved changes, asks first.
+    onClickCapture: (p) => (e: MouseEvent<HTMLElement>) => {
+      if (!p.dirty || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a[href]") : null
+      if (!a || (a.target && a.target !== "_self")) return
+      const url = new URL(a.href, window.location.href)
+      if (url.origin !== window.location.origin || url.pathname === p.location.pathname) return
+      e.preventDefault()
+      p.setLeaveTo({ to: url.pathname + url.search + url.hash, opener: a })
+    },
+    onLeaveKeep: (p) => () => {
+      p.setLeaveTo(null)
+    },
+    onLeaveDiscard: (p) => () => {
+      const to = p.leaveTo?.to
+      p.setLeaveTo(null)
+      p.formClosed()
+      if (to) p.navigate(to)
     },
     onTabKey: (p) => (e: KeyboardEvent<HTMLElement>) => {
       const i = TABS.findIndex((t) => t.id === tabOf(p.location))
@@ -360,8 +516,7 @@ export default compose<Props, Record<string, never>>(
       if (to === undefined) return
       e.preventDefault()
       const next = TABS[to]!.id
-      p.navigate(tabPath(p.id, next))
-      document.getElementById(tabId(next))?.focus()
+      if (p.guardedNavigate(tabPath(p.id, next))) document.getElementById(tabId(next))?.focus()
     },
     onUnlock: (p) => () => {
       p.openPin(p.id)
@@ -370,14 +525,25 @@ export default compose<Props, Record<string, never>>(
       p.submitPin({ deviceId: p.id, pin })
     },
   }),
-  lifecycle<Props, Record<string, never>>({
+  lifecycle<Props, Record<string, never>, { timer?: ReturnType<typeof setInterval>; stopWide?: () => void }>({
     componentDidMount() {
       this.props.fetchDevices()
       syncLoads(this.props, null)
+      syncSettings(this.props, null)
+      this.timer = tabOf(this.props.location) === "settings" ? setInterval(() => this.props.fetchDevices(), REFRESH_MS) : undefined
+      const mq = globalThis.matchMedia?.(WIDE)
+      if (!mq) return
+      const on = (e: MediaQueryListEvent) => this.props.setWide(e.matches)
+      mq.addEventListener("change", on)
+      this.stopWide = () => mq.removeEventListener("change", on)
     },
     componentWillUnmount() {
       // A dialog left open would come back, with its save still "Saving…", the next time the device opens.
       if (this.props.pin) this.props.cancelPin()
+      // A form left open would bring back its old draft the next time the section opens.
+      if (this.props.form) this.props.formClosed()
+      clearInterval(this.timer)
+      this.stopWide?.()
     },
     componentDidUpdate(prev) {
       if (prev.device !== this.props.device) this.props.setNow(Date.now())
@@ -387,6 +553,13 @@ export default compose<Props, Record<string, never>>(
         document.getElementById(tabId(tabOf(this.props.location)))?.focus()
       }
       syncLoads(this.props, prev)
+      syncSettings(this.props, prev)
+      const settingsOpen = tabOf(this.props.location) === "settings"
+      if (settingsOpen && !this.timer) this.timer = setInterval(() => this.props.fetchDevices(), REFRESH_MS)
+      if (!settingsOpen && this.timer) {
+        clearInterval(this.timer)
+        this.timer = undefined
+      }
     },
   }),
 )(DeviceScreenView)

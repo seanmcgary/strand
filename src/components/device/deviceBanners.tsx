@@ -1,6 +1,5 @@
 import type { Device } from "../../../shared/apiTypes"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Icon } from "@/components/ui/icon"
 import { relativeTime } from "@/lib/utils"
 
@@ -13,14 +12,13 @@ export interface DeviceBannersProps {
   live: boolean
   pending: string[]
   retrying: boolean
-  rebootOpen: boolean
   now: number
   onRetry: () => void
-  onRebootOpenChange: (open: boolean) => void
-  onReboot: () => void
+  /** Opens the screen's reboot dialog. */
+  onAskReboot: () => void
 }
 
-/** The offline, live-data and pending-reboot banners, and the reboot confirm dialog. */
+/** The offline, live-data and pending-reboot banners. */
 export function DeviceBanners(props: DeviceBannersProps) {
   const { device, rebooting, live, pending } = props
   const online = device.online && !rebooting
@@ -57,36 +55,16 @@ function OfflineBanner({ device, retrying, now, onRetry }: DeviceBannersProps) {
   )
 }
 
-function PendingRebootBanner({ device, pending, rebootOpen, onRebootOpenChange, onReboot }: DeviceBannersProps) {
+function PendingRebootBanner({ pending, onAskReboot }: DeviceBannersProps) {
   return (
     <div className={BANNER}>
       <Icon name="rotate-cw" className="size-4 text-muted-foreground" />
       <p className="min-w-0 flex-1 text-sm">
         The new {pending.join(" and ")} {pending.length > 1 ? "take" : "takes"} effect after a reboot.
       </p>
-      <Dialog open={rebootOpen} onOpenChange={onRebootOpenChange}>
-        <DialogTrigger asChild>
-          <Button type="button" variant="outline" size="sm">
-            Reboot now
-          </Button>
-        </DialogTrigger>
-        <DialogContent showCloseButton={false} className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Reboot {device.name}?</DialogTitle>
-            <DialogDescription>Lights will turn off for about 10 seconds while it restarts.</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button type="button" variant="outline">
-                Cancel
-              </Button>
-            </DialogClose>
-            <Button type="button" onClick={onReboot}>
-              Reboot
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <Button type="button" variant="outline" size="sm" onClick={onAskReboot}>
+        Reboot now
+      </Button>
     </div>
   )
 }

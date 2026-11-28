@@ -1,0 +1,118 @@
+// @vitest-environment jsdom
+import "@/lib/reactCompat"
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { SECTIONS } from "@/settings/sections"
+import { backyard, count, flush, hold, renderAt, setDevices, setRoutes, stubServer } from "../../../test/screenHarness"
+
+beforeEach(() => stubServer())
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+const wide = () => vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
+const sections = () => within(screen.getByRole("navigation", { name: "Settings sections" }))
+const CONFIG = "/api/devices/d1/config"
+
+// Fails if the phone layout shows a section next to the list, drops a row or its summary, or the section route has no back link.
+it("shows the list alone on a phone, and a section with a back link", async () => {
+  await renderAt("/devices/d1/settings")
+  const rows = sections().getAllByRole("listitem")
+  expect(rows.map((r) => r.querySelector(".font-medium")?.textContent)).toEqual(SECTIONS.map((s) => s.title))
+  expect(rows.map((r) => r.querySelector(".line-clamp-2")?.textContent)).toEqual([
+    "Backyard · turns on at boot to 50%",
+    "2 outputs · 300 LEDs · 5.0 A limit",
+    "HomeNet · 192.168.1.42 · wled-backyard.local",
+    "Sending to group 1 · receiving from group 1",
+    "WLED 0.16.0 · ESP32 · up 4 d 12 h",
+    "Open the WLED settings for everything else",
+  ])
+  expect(screen.queryByRole("heading", { level: 2 })).toBeNull()
+  expect(screen.queryByLabelText("Loading")).toBeNull()
+  cleanup()
+  await renderAt("/devices/d1/settings/advanced")
+  expect(screen.queryByRole("navigation", { name: "Settings sections" })).toBeNull()
+  expect(screen.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/devices/d1/settings")
+  expect(screen.getByRole("heading", { level: 2, name: "Advanced" })).toBeTruthy()
+})
+
+// Fails if the wide layout drops the list or does not open the Device section when no section is in the path.
+it("shows the list and the Device section side by side when wide", async () => {
+  wide()
+  hold(`GET ${CONFIG}`)
+  await renderAt("/devices/d1/settings")
+  expect(sections().getByRole("link", { name: /^Device/ }).getAttribute("aria-current")).toBe("page")
+  expect(sections().getByRole("link", { name: /^Sync/ }).getAttribute("aria-current")).toBeNull()
+  expect(screen.getByLabelText("Loading")).toBeTruthy()
+})
+
+// Fails if a section id that is not in SECTIONS renders anything but the not-found card.
+it("names an unknown section", async () => {
+  await renderAt("/devices/d1/settings/wifi")
+  expect(screen.getByText('There\'s no settings section called "wifi".')).toBeTruthy()
+  expect(screen.getByRole("link", { name: "Back to settings" }).getAttribute("href")).toBe("/devices/d1/settings")
+})
+
+// Fails if an offline device's rows stay links, or Advanced is disabled with them.
+it("disables every section but Advanced while offline", async () => {
+  setDevices([{ ...backyard, online: false }])
+  await renderAt("/devices/d1/settings")
+  expect(sections().getAllByText("Unavailable while offline")).toHaveLength(5)
+  expect(sections().getAllByRole("link").map((a) => a.textContent)).toEqual(["AdvancedOpen the WLED settings for everything else"])
+  expect(count("GET", CONFIG)).toBe(0)
+})
+
+// Fails if opening or changing a section does not read the config again.
+it("loads the config when a section opens", async () => {
+  wide()
+  await renderAt("/devices/d1/settings/device")
+  expect(count("GET", CONFIG)).toBe(1)
+  fireEvent.click(sections().getByRole("link", { name: /^Sync/ }))
+  await flush()
+  expect(count("GET", CONFIG)).toBe(2)
+})
+
+// Fails if a config load error other than device_offline leaves the skeleton, or Try again does not load it again.
+it("shows a skeleton, then an error card with Try again", async () => {
+  const release = hold(`GET ${CONFIG}`)
+  setRoutes((method, path) =>
+    method === "GET" && path === CONFIG
+      ? { status: 502, body: { error: "device_error", message: "Backyard runs a firmware version that this app does not support." } }
+      : undefined,
+  )
+  await renderAt("/devices/d1/settings/device")
+  expect(screen.getByLabelText("Loading")).toBeTruthy()
+  release()
+  await flush()
+  expect(screen.getByText("Couldn't load the settings")).toBeTruthy()
+  expect(screen.getByText("Backyard runs a firmware version that this app does not support.")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+  await flush()
+  expect(count("GET", CONFIG)).toBe(2)
+})
+
+// Fails if the device list is not read again every 15 s on a settings path, or the config is not read when the device comes back.
+it("reads the config again when the device comes back online", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
+  setDevices([{ ...backyard, online: false }])
+  await renderAt("/devices/d1/settings/device")
+  expect(screen.getByText("Settings are unavailable while the device is offline")).toBeTruthy()
+  expect(count("GET", CONFIG)).toBe(0)
+  setDevices([backyard])
+  await act(async () => {
+    vi.advanceTimersByTime(15_000)
+  })
+  await flush()
+  expect(count("GET", "/api/devices")).toBe(2)
+  expect(count("GET", CONFIG)).toBe(1)
+})
+
+// Fails if the Advanced section loses its link to the device's own settings page.
+it("opens the Advanced link", async () => {
+  await renderAt("/devices/d1/settings/advanced")
+  const link = screen.getByRole("link", { name: "Open WLED Advanced UI" })
+  expect(link.getAttribute("href")).toBe("http://wled-backyard.local/settings")
+  expect(link.getAttribute("target")).toBe("_blank")
+})

@@ -25,11 +25,9 @@ const meta = {
     live: false,
     pending: [],
     retrying: false,
-    rebootOpen: false,
     now,
     onRetry: () => {},
-    onRebootOpenChange: () => {},
-    onReboot: () => {},
+    onAskReboot: () => {},
   },
 } satisfies Meta<typeof DeviceBanners>
 export default meta
@@ -39,4 +37,3 @@ export const Offline: Story = { args: { device: { ...device, online: false } } }
 export const Retrying: Story = { args: { device: { ...device, online: false }, retrying: true } }
 export const LiveData: Story = { args: { live: true } }
 export const PendingReboot: Story = { args: { pending: ["hostname", "IP address"] } }
-export const RebootConfirm: Story = { args: { pending: ["hostname"], rebootOpen: true } }

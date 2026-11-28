@@ -48,6 +48,7 @@ const server: Route = (method, path) => {
   if (method === "GET" && rest === "state") return { status: 200, body: { on: true, bri: 128, seg: [] } }
   if (method === "PATCH" && rest === "state") return { status: 200, body: { on: false, bri: 128, seg: [] } }
   if (method === "GET" && rest === "info") return { status: 200, body: info() }
+  if (method === "GET" && rest === "config") return { status: 200, body: seeds.backyard.cfg }
   if (method === "GET" && rest === "pending-reboot") return { status: 200, body: [] }
   if (method === "GET" && rest === "lights") return { status: 200, body: view }
   if (method === "GET" && (rest === "effects" || rest === "palettes")) return { status: 200, body: [] }
