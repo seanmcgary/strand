@@ -144,7 +144,7 @@ export function ConfirmLedDialog({ lines, onKeep, onSave, returnFocus }: Confirm
 }
 
 export interface ConfirmReconnectDialogProps {
-  /** The access point the device opens when it can't join, as it is now. */
+  /** The access point the device opens when it can't join, as the save leaves it. */
   apName: string
   /** Closes the dialog and keeps the draft. Escape does the same. */
   onCancel: () => void

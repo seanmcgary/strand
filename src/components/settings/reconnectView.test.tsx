@@ -183,14 +183,16 @@ it("gives up after 45 seconds and can keep waiting", async () => {
   expect(screen.getByText("0:00")).toBeTruthy()
 })
 
-// Fails if the steps name the access point from before the save, which the device no longer opens once it restarts with the new config.
+// Fails if the confirm dialog or the steps name the access point from before the save, which the device no longer opens once it restarts with the new config.
 it("names the renamed access point when the device hasn't come back", async () => {
   vi.useFakeTimers()
   afterSave = [DOWN]
   await renderAt(PATH)
   await type(field("ap-ssid"), "Backyard-AP")
   await click(screen.getByRole("button", { name: "Save & reconnect…" }))
-  await click(within(screen.getByRole("dialog", { name: "Save and reconnect?" })).getByRole("button", { name: "Save & reconnect" }))
+  const dialog = screen.getByRole("dialog", { name: "Save and reconnect?" })
+  expect(within(dialog).getByText(/its own access point \(Backyard-AP\) so you can fix it\.$/)).toBeTruthy()
+  await click(within(dialog).getByRole("button", { name: "Save & reconnect" }))
   await reconnecting()
   await wait(46_000)
   const steps = within(screen.getByText(/^Wait a minute\./).closest("ol")!).getAllByRole("listitem").map((li) => li.textContent)

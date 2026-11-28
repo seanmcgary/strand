@@ -61,5 +61,5 @@ export const Saving: Story = { args: { draft: { ...base, mdns: "patio" }, dirty:
 /** Save opens "These changes apply after a reboot": a new hostname needs a restart. */
 export const RebootSave: Story = { args: { draft: { ...base, mdns: "porch" }, dirty: true } }
 
-/** Save & reconnect… opens "Save and reconnect?", which names the access point as it is now (WLED-AP). */
+/** Save & reconnect… opens "Save and reconnect?", which names the access point the device restarts with (Backyard-AP). */
 export const ReconnectSave: Story = { args: { draft: { ...base, ap: { ...base.ap, ssid: "Backyard-AP" } }, dirty: true } }

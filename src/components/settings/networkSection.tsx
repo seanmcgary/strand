@@ -490,7 +490,7 @@ function NetworkSectionView(props: Props) {
       />
       {props.confirm === "reconnect" ? (
         <ConfirmReconnectDialog
-          apName={base.ap.ssid}
+          apName={v.ap.ssid.trim() || base.ap.ssid}
           onCancel={() => props.setConfirm(null)}
           onSave={() => props.onConfirmed("reconnect")}
           returnFocus={() => props.saveFrom}
