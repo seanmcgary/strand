@@ -1,9 +1,17 @@
 /**
- * `node test/demoDevices.ts`: three fake WLED devices with the design's
- * layouts (mock `lightSeed` in docs/design/strand-wled-spec.html), for running
- * the app by hand. Runs until killed.
+ * `node test/demoDevices.ts`: five fake WLED devices for running the app by hand.
+ * Backyard, Front Roof (PIN 1234) and Garage have the design's layouts (mock
+ * `lightSeed` in docs/design/strand-wled-spec.html). Desk Lamp starts as a
+ * normal device: flip it offline with the control server. WLED listens on all
+ * interfaces and is announced over mDNS, so discovery finds it. Runs until
+ * killed.
+ *
+ * Control: `curl -X POST '127.0.0.1:18090/mode?port=18084&mode=timeout'` sets a
+ * fake's mode (ok, timeout, busy, reset, deviceError, notJson, serverError, huge).
  */
-import { startFakeWled } from "./fakeWled.ts";
+import { createServer } from "node:http";
+import { Bonjour } from "bonjour-service";
+import { startFakeWled, type FakeMode } from "./fakeWled.ts";
 import { seeds } from "./fixtures/seeds.ts";
 
 // Indexes in the seeds' effect and palette lists.
@@ -48,7 +56,7 @@ backyard.applyState({
   ],
 });
 
-const frontRoof = await startFakeWled(seeds.frontRoof, { port: 18082 });
+const frontRoof = await startFakeWled(seeds.frontRoof, { port: 18082, pin: "1234" });
 frontRoof.applyState({
   seg: [seg(0, "Gutter", 0, 200, "#FFB46B"), seg(1, "Peak paint", 200, 300, "#FF0000", { frz: true })],
 });
@@ -57,10 +65,43 @@ frontRoof.applyState({ seg: [{ id: 1, i: candyPaint(100) }] });
 const garage = await startFakeWled(seeds.garage, { port: 18083 });
 garage.applyState({ seg: [seg(0, "", 0, 60, "#FFFFFF")] });
 
+const deskLamp = await startFakeWled(seeds.deskLamp, { port: 18084 });
+const wled = await startFakeWled(seeds.wled, { port: 18085, host: "0.0.0.0" });
+
+const bonjour = new Bonjour();
+bonjour.publish({ name: "wled-778899", type: "wled", port: 18085, host: "wled-778899.local" });
+
+const fakes = [backyard, frontRoof, garage, deskLamp, wled];
+const MODES: string[] = ["ok", "timeout", "busy", "reset", "deviceError", "notJson", "serverError", "huge"];
+
+const CONTROL_PORT = 18090;
+const control = createServer((req, res) => {
+  const url = new URL(req.url ?? "/", "http://127.0.0.1");
+  const fake = fakes.find((f) => String(f.port) === url.searchParams.get("port"));
+  const mode = url.searchParams.get("mode") ?? "";
+  if (req.method !== "POST" || url.pathname !== "/mode" || !fake || !MODES.includes(mode)) {
+    res.writeHead(404).end();
+    return;
+  }
+  fake.setMode(mode as FakeMode);
+  res.writeHead(204).end();
+});
+await new Promise<void>((resolve) => control.listen(CONTROL_PORT, "127.0.0.1", resolve));
+
+process.on("SIGINT", () => {
+  bonjour.unpublishAll(() => {
+    bonjour.destroy();
+    process.exit(0);
+  });
+});
+
 for (const [name, fake] of [
   ["Backyard", backyard],
-  ["Front Roof", frontRoof],
+  ["Front Roof (PIN 1234)", frontRoof],
   ["Garage", garage],
+  ["Desk Lamp", deskLamp],
+  ["WLED (announced over mDNS)", wled],
 ] as const) {
   console.log(`${name}: http://127.0.0.1:${fake.port}`);
 }
+console.log(`Control: curl -X POST '127.0.0.1:${CONTROL_PORT}/mode?port=<port>&mode=<ok|timeout|busy|reset|deviceError|notJson|serverError|huge>'`);

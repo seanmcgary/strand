@@ -27,6 +27,8 @@ export type FakeOpts = {
   infoOverride?: object;
   /** Listen on this port instead of a free one. */
   port?: number;
+  /** Listen on this address instead of 127.0.0.1. */
+  host?: string;
 };
 
 export type FakeWled = {
@@ -264,7 +266,7 @@ export async function startFakeWled(seed: Seed, opts: FakeOpts = {}): Promise<Fa
     return { success: true };
   });
 
-  await app.listen({ host: "127.0.0.1", port: opts.port ?? 0 });
+  await app.listen({ host: opts.host ?? "127.0.0.1", port: opts.port ?? 0 });
   const port = (app.server.address() as AddressInfo).port;
 
   let closing: Promise<void> | undefined;
