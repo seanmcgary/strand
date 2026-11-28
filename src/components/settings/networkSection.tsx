@@ -1,7 +1,7 @@
 import { compose, lifecycle, withHandlers, withState } from "recompose"
 import type { Device, WifiNetwork, WledInfo } from "../../../shared/apiTypes"
 import { Consequence, Disclosure, Field, NativeSelect, SaveBar, SectionHead, SettingsCard, SignalBars, SwitchRow, ToggleChip } from "@/components/settings/formParts"
-import { ScanDialog } from "@/components/settings/settingsDialogs"
+import { ConfirmRebootSaveDialog, ConfirmReconnectDialog, ScanDialog } from "@/components/settings/settingsDialogs"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icon"
@@ -12,6 +12,7 @@ import { FORM_DESCRIPTION, INPUT } from "@/lib/dialogStyles"
 import { cn } from "@/lib/utils"
 import { formatRssi } from "@/settings/format"
 import { AP_BEHAVIORS, isSavedEntry, netClassify, netErrors, newNetEntry, staticGuess, type NetDraft, type NetEntryDraft } from "@/settings/netModel"
+import type { SaveAfter } from "@/store/slices/settings"
 
 const KV_DT = "text-xs font-medium uppercase tracking-wider text-muted-foreground"
 const WARN_MSG = "flex items-start gap-2 text-[13px] text-warning"
@@ -245,7 +246,8 @@ export interface NetworkSectionProps {
   /** The device is offline: Save waits for it. */
   offline: boolean
   onChange: (draft: NetDraft) => void
-  onSave: () => void
+  /** Sends the draft, then reconnects, reboots or does nothing more. The section asks first when the save drops the device off the network or needs a reboot. */
+  onSave: (after: SaveAfter) => void
   onDiscard: () => void
   /** Asks the device which networks it hears. Rejects with the error message. */
   onScan: () => Promise<WifiNetwork[]>
@@ -272,6 +274,12 @@ interface LocalProps {
   /** The password field a pick asks for, which takes focus when the dialog closes. */
   scanFocus: string | null
   setScanFocus: (v: string | null) => void
+  /** The confirm dialog that is open: before a reconnect save, or before a save that needs a reboot. */
+  confirm: "reconnect" | "reboot" | null
+  setConfirm: (v: "reconnect" | "reboot" | null) => void
+  /** The Save button that opened the confirm dialog. */
+  saveFrom: HTMLElement | null
+  setSaveFrom: (v: HTMLElement | null) => void
 }
 
 interface HandlerProps {
@@ -285,6 +293,8 @@ interface HandlerProps {
   onOpenScan: (i: number) => void
   onPick: (net: WifiNetwork) => void
   scanReturnFocus: () => HTMLElement | null
+  onSaveClick: () => void
+  onConfirmed: (after: SaveAfter) => void
 }
 
 type Props = NetworkSectionProps & LocalProps & HandlerProps
@@ -476,9 +486,25 @@ function NetworkSectionView(props: Props) {
         errorCount={errorCount}
         blocked={props.offline ? OFFLINE : undefined}
         saveLabel={kinds.reconnect ? "Save & reconnect…" : "Save"}
-        onSave={props.onSave}
+        onSave={props.onSaveClick}
         onDiscard={props.onDiscard}
       />
+      {props.confirm === "reconnect" ? (
+        <ConfirmReconnectDialog
+          apName={base.ap.ssid}
+          onCancel={() => props.setConfirm(null)}
+          onSave={() => props.onConfirmed("reconnect")}
+          returnFocus={() => props.saveFrom}
+        />
+      ) : null}
+      {props.confirm === "reboot" ? (
+        <ConfirmRebootSaveDialog
+          onCancel={() => props.setConfirm(null)}
+          onSave={() => props.onConfirmed("none")}
+          onSaveAndReboot={() => props.onConfirmed("reboot")}
+          returnFocus={() => props.saveFrom}
+        />
+      ) : null}
       {props.scan ? (
         <ScanDialog
           nets={props.scan.nets}
@@ -504,6 +530,8 @@ export const NetworkSection = compose<Props, NetworkSectionProps>(
   withState("scan", "setScan", null),
   withState("scanFrom", "setScanFrom", null),
   withState("scanFocus", "setScanFocus", null),
+  withState("confirm", "setConfirm", null),
+  withState("saveFrom", "setSaveFrom", null),
   withHandlers<NetworkSectionProps & LocalProps, Pick<HandlerProps, "onShow" | "setNet" | "runScan">>({
     onShow: (p) => (id: string) => {
       p.setShown({ ...p.shown, [id]: !p.shown[id] })
@@ -554,5 +582,16 @@ export const NetworkSection = compose<Props, NetworkSectionProps>(
     },
     // Called as the dialog closes, so it reads the props of that moment (withHandlers passes the latest).
     scanReturnFocus: (p) => () => (p.scanFocus ? document.getElementById(p.scanFocus) : p.scanFrom),
+    // A reconnect wins over a reboot: the reconnect restarts the device, so the reboot changes apply then too (D3).
+    onSaveClick: (p) => () => {
+      const kinds = netClassify(p.base, p.draft)
+      if (!kinds.reconnect && !kinds.reboot) return p.onSave("none")
+      p.setSaveFrom(document.activeElement instanceof HTMLElement ? document.activeElement : null)
+      p.setConfirm(kinds.reconnect ? "reconnect" : "reboot")
+    },
+    onConfirmed: (p) => (after: SaveAfter) => {
+      p.setConfirm(null)
+      p.onSave(after)
+    },
   }),
 )(NetworkSectionView)

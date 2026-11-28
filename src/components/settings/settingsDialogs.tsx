@@ -143,6 +143,73 @@ export function ConfirmLedDialog({ lines, onKeep, onSave, returnFocus }: Confirm
   )
 }
 
+export interface ConfirmReconnectDialogProps {
+  /** The access point the device opens when it can't join, as it is now. */
+  apName: string
+  /** Closes the dialog and keeps the draft. Escape does the same. */
+  onCancel: () => void
+  onSave: () => void
+  /** The Save button. */
+  returnFocus: () => HTMLElement | null
+}
+
+/** Asks before a Wi-Fi save that drops the device off the network. */
+export function ConfirmReconnectDialog({ apName, onCancel, onSave, returnFocus }: ConfirmReconnectDialogProps) {
+  return (
+    <DialogShell
+      title="Save and reconnect?"
+      description={`Changing Wi-Fi settings may disconnect this device. If the new settings are wrong, the device opens its own access point (${apName}) so you can fix it.`}
+      showCloseButton={false}
+      returnFocus={returnFocus}
+      onClose={onCancel}
+    >
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="button" onClick={onSave}>
+          Save &amp; reconnect
+        </Button>
+      </DialogFooter>
+    </DialogShell>
+  )
+}
+
+export interface ConfirmRebootSaveDialogProps {
+  /** Closes the dialog and keeps the draft. Escape does the same. */
+  onCancel: () => void
+  /** Saves; the changes wait for the next reboot. */
+  onSave: () => void
+  onSaveAndReboot: () => void
+  /** The Save button. */
+  returnFocus: () => HTMLElement | null
+}
+
+/** Asks whether a save whose changes need a reboot reboots now. */
+export function ConfirmRebootSaveDialog({ onCancel, onSave, onSaveAndReboot, returnFocus }: ConfirmRebootSaveDialogProps) {
+  return (
+    <DialogShell
+      title="These changes apply after a reboot"
+      description="Save now and reboot later, or reboot right away. Lights turn off for about 10 seconds while it restarts."
+      showCloseButton={false}
+      returnFocus={returnFocus}
+      onClose={onCancel}
+    >
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="button" variant="secondary" onClick={onSave}>
+          Save
+        </Button>
+        <Button type="button" onClick={onSaveAndReboot}>
+          Save &amp; reboot
+        </Button>
+      </DialogFooter>
+    </DialogShell>
+  )
+}
+
 const SCAN_ROW =
   "flex h-auto min-h-12 w-full items-center justify-start gap-3 whitespace-normal rounded-md px-2 py-2 text-left font-normal hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
 

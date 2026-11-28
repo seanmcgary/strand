@@ -3,6 +3,7 @@ import { Link } from "react-router-dom"
 import type { Device, WledInfo } from "../../../shared/apiTypes"
 import { AdvancedSection } from "@/components/settings/advancedSection"
 import { RemoveBlock } from "@/components/settings/deviceSection"
+import { ReconnectView } from "@/components/settings/reconnectView"
 import { Button } from "@/components/ui/button"
 import { BACK_LINK, buttonClass } from "@/components/ui/buttonClass"
 import { Icon } from "@/components/ui/icon"
@@ -10,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { CARD } from "@/lib/dialogStyles"
 import { cn } from "@/lib/utils"
 import { SECTIONS, sectionSummary, type FormSection, type SectionId } from "@/settings/sections"
-import { formKey, type SettingsDevice, type SettingsForm } from "@/store/slices/settings"
+import { formKey, type Reconnect, type SettingsDevice, type SettingsForm } from "@/store/slices/settings"
 
 export const PANEL_CENTER = "flex flex-col items-center gap-3 px-6 py-14 text-center"
 const OFFLINE_DEVICE_ROW = "Offline. You can still remove it from Strand."
@@ -19,6 +20,10 @@ export interface SettingsActions {
   loadConfig: (id: string) => unknown
   /** Opens the Remove dialog. */
   onAskRemove: () => void
+  /** Ends the reconnect view: back to the Network form. */
+  reconnectDone: () => unknown
+  /** After the reconnect gave up: waits another 45 seconds. */
+  keepWaiting: () => unknown
 }
 
 export interface SettingsViewProps {
@@ -32,6 +37,8 @@ export interface SettingsViewProps {
   info: WledInfo | null
   settings: SettingsDevice
   form: SettingsForm | null
+  /** A Wi-Fi save's reconnect, any device's. This device's takes the place of the Network section. */
+  reconnect: Reconnect | null
   actions: SettingsActions
   /** Each section's content. A section that is missing renders nothing. */
   sections: Partial<Record<SectionId, ReactNode>>
@@ -136,6 +143,9 @@ function SectionView(props: SettingsViewProps & { id: SectionId }) {
   const { id, device, online, settings, form, sections } = props
   if (id === "advanced") return <AdvancedSection device={device} />
   if (id === "system") return <>{sections.system ?? null}</>
+  if (id === "network" && props.reconnect?.deviceId === device.id) {
+    return <ReconnectView device={device} reconnect={props.reconnect} onDone={() => props.actions.reconnectDone()} onKeepWaiting={() => props.actions.keepWaiting()} />
+  }
   // A form section: a draft on screen stays there; the section disables its fields while the device is offline or the save runs.
   if (form?.key === formKey(device.id, id as FormSection)) return <>{sections[id] ?? null}</>
   const offline = (

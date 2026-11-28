@@ -73,7 +73,7 @@ import {
   type DevicePresets,
 } from "@/store/slices/presets"
 import { ledPatch, type LedDraft } from "@/settings/ledModel"
-import type { NetDraft } from "@/settings/netModel"
+import { netPatch, reconnectTarget, type NetDraft } from "@/settings/netModel"
 import { SECTIONS, devicePatch, draftFor, type DeviceDraft, type FormSection, type SectionId } from "@/settings/sections"
 import {
   cancelPin,
@@ -82,17 +82,21 @@ import {
   formDiscarded,
   formKey,
   formOpened,
+  keepWaiting,
   loadCaps,
   loadConfig,
   loadPins,
   openPin,
   pinTyped,
+  reconnectDone,
   saveSection,
   scanNetworks,
   selectFormDirty,
   selectSettings,
   submitPin,
   type PinState,
+  type Reconnect,
+  type SaveAfter,
   type SettingsDevice,
   type SettingsForm,
 } from "@/store/slices/settings"
@@ -149,6 +153,8 @@ interface StateProps {
   strand: StrandView | null
   /** The PIN dialog, when it is open for this device. */
   pin: PinState | null
+  /** A Wi-Fi save's reconnect, any device's. */
+  reconnect: Reconnect | null
   toasts: ToastItem[]
 }
 
@@ -198,6 +204,8 @@ const actions = {
   formDiscarded,
   saveSection,
   scanNetworks,
+  reconnectDone,
+  keepWaiting,
   removeDevice,
   toast,
 }
@@ -270,6 +278,7 @@ interface HandlerProps {
   /** Reads the LED capabilities and pins again, whichever failed. */
   onLedRetry: () => void
   onNetChange: (draft: NetDraft) => void
+  onNetSave: (after: SaveAfter) => void
   /** Scans for Wi-Fi networks; rejects with the error message. */
   onNetScan: () => Promise<WifiNetwork[]>
   onCopy: (text: string, what: string) => void
@@ -455,7 +464,7 @@ function formSections(props: Props): Partial<Record<SectionId, ReactNode>> {
           disabled={form.saving || !isOnline(props)}
           offline={!isOnline(props)}
           onChange={props.onNetChange}
-          onSave={() => undefined}
+          onSave={props.onNetSave}
           onDiscard={() => props.formDiscarded()}
           onScan={props.onNetScan}
         />
@@ -550,6 +559,7 @@ export function DeviceScreenView(props: Props) {
                 info={entry.info}
                 settings={props.settings}
                 form={props.form}
+                reconnect={props.reconnect}
                 actions={props}
                 sections={formSections(props)}
               />
@@ -613,6 +623,7 @@ const mapState = (state: RootState, own: RouterProps): StateProps => {
     presets: selectPresets(state, id),
     strand: selectedStrand(state, id),
     pin: state.settings.pin?.deviceId === id ? state.settings.pin : null,
+    reconnect: state.settings.reconnect,
     toasts: state.toasts.items,
   }
 }
@@ -710,6 +721,22 @@ export default compose<Props, Record<string, never>>(
     },
     onNetChange: (p) => (draft: NetDraft) => {
       p.draftChanged({ section: "network", v: draft })
+    },
+    // The reconnect view names the address the device had, and the access point it opens if the new settings fail.
+    onNetSave: (p) => (after: SaveAfter) => {
+      const form = p.form
+      if (form?.draft.section !== "network" || form.base.section !== "network") return
+      const base = form.base.v
+      p.saveSection({
+        deviceId: p.id,
+        section: "network",
+        label: "Network settings",
+        patch: netPatch(form.draft.v),
+        after,
+        target: reconnectTarget(base, form.draft.v),
+        oldIp: p.entry.info?.ip || p.device?.lastIp || "",
+        apName: base.ap.ssid,
+      })
     },
     onNetScan: (p) => async () => {
       const res = await p.scanNetworks(p.id)

@@ -242,38 +242,63 @@ export interface SaveBarProps {
   onDiscard: () => void
 }
 
+/** The room `html` keeps below a focused control while a save bar shows, so the bar does not cover it (`scroll-padding-bottom` in index.css). */
+const SAVE_BAR_ROOM = "--save-bar-room"
+const SAVE_BAR_ID = "save-bar"
+
+/** Sets `SAVE_BAR_ROOM` to the bar's height, its 12 px offset and 8 px of room, while the bar is on screen. */
+const SaveBarRoom = lifecycle<{ children: ReactNode }, Record<string, never>, { stop?: () => void }>({
+  componentDidMount() {
+    const root = document.documentElement
+    const bar = document.getElementById(SAVE_BAR_ID)
+    const set = () => root.style.setProperty(SAVE_BAR_ROOM, `calc(env(safe-area-inset-bottom, 0px) + ${(bar?.offsetHeight ?? 0) + 20}px)`)
+    set()
+    const ro = bar && typeof ResizeObserver !== "undefined" ? new ResizeObserver(set) : null
+    if (bar) ro?.observe(bar)
+    this.stop = () => {
+      ro?.disconnect()
+      root.style.removeProperty(SAVE_BAR_ROOM)
+    }
+  },
+  componentWillUnmount() {
+    this.stop?.()
+  },
+})(({ children }: { children: ReactNode }) => <>{children}</>)
+
 /** The bar at the bottom of a section with unsaved changes. Nothing while the draft matches the device. */
 export function SaveBar({ dirty, saving, errorCount = 0, blocked, saveLabel = "Save", onSave, onDiscard }: SaveBarProps) {
   if (!dirty) return null
   const msg = blocked || (errorCount ? `Fix ${errorCount} ${errorCount === 1 ? "field" : "fields"} to save.` : "")
   return (
-    <div className="sticky bottom-[calc(env(safe-area-inset-bottom,0px)+12px)] z-30 mt-6 motion-safe:animate-rise">
-      <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-popover/95 p-3 shadow-lg backdrop-blur">
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium">Unsaved changes</p>
-          {msg ? (
-            <p role="status" className="text-[13px] text-danger">
-              {msg}
-            </p>
-          ) : null}
-        </div>
-        <div className="flex gap-2">
-          <Button type="button" variant="ghost" disabled={saving} onClick={onDiscard}>
-            Discard
-          </Button>
-          <Button type="button" disabled={saving || !!msg} onClick={onSave}>
-            {saving ? (
-              <>
-                <Spinner />
-                Saving…
-              </>
-            ) : (
-              saveLabel
-            )}
-          </Button>
+    <SaveBarRoom>
+      <div id={SAVE_BAR_ID} className="sticky bottom-[calc(env(safe-area-inset-bottom,0px)+12px)] z-30 mt-6 motion-safe:animate-rise">
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-popover/95 p-3 shadow-lg backdrop-blur">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium">Unsaved changes</p>
+            {msg ? (
+              <p role="status" className="text-[13px] text-danger">
+                {msg}
+              </p>
+            ) : null}
+          </div>
+          <div className="flex gap-2">
+            <Button type="button" variant="ghost" disabled={saving} onClick={onDiscard}>
+              Discard
+            </Button>
+            <Button type="button" disabled={saving || !!msg} onClick={onSave}>
+              {saving ? (
+                <>
+                  <Spinner />
+                  Saving…
+                </>
+              ) : (
+                saveLabel
+              )}
+            </Button>
+          </div>
         </div>
       </div>
-    </div>
+    </SaveBarRoom>
   )
 }
 

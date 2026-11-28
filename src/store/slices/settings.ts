@@ -72,6 +72,10 @@ const initialState: SettingsState = { byId: {}, form: null, pin: null, reconnect
 
 const WRONG_PIN = "That PIN didn't work."
 const WRONG_PIN_WAIT_MS = 3000
+const RECONNECT_POLL_MS = 2000
+/** An answer this long after the save counts as back, even if no poll saw the device down. */
+const RECONNECT_SETTLE_MS = 6000
+const RECONNECT_GIVE_UP_MS = 45_000
 
 function entry(state: SettingsState, id: string): SettingsDevice {
   return (state.byId[id] ??= structuredClone(EMPTY))
@@ -84,6 +88,8 @@ export const loadCaps = createApiThunk("settings/loadCaps", (id: string) => api.
 export const loadPins = createApiThunk("settings/loadPins", (id: string) => api.getPins(id).then((r) => r.pins))
 export const scanNetworks = createApiThunk("settings/scanNetworks", (id: string) => api.scanNetworks(id).then((r) => r.networks))
 const sendConfig = createApiThunk("settings/patchConfig", (req: SaveRequest) => api.patchConfig(req.deviceId, req.patch))
+/** The reconnect poll's read of the info. It leaves the device page's info alone until the device is back. */
+const pollInfo = createApiThunk("settings/reconnectInfo", (id: string) => api.getInfo(id))
 const sendUnlock = createApiThunk("settings/unlock", ({ deviceId, pin }: { deviceId: string; pin: string }) => api.unlock(deviceId, pin))
 
 type LoadThunk<T> = ReturnType<typeof createApiThunk<string, T>>
@@ -129,6 +135,9 @@ export const settingsSlice = createSlice({
     reconnectDone(state) {
       state.reconnect = null
     },
+    reconnectSet(state, action: PayloadAction<Reconnect | null>) {
+      state.reconnect = action.payload
+    },
     openPin(state, action: PayloadAction<string>) {
       state.pin = { deviceId: action.payload, pending: null, busy: false, error: null, cooldownUntil: 0 }
     },
@@ -165,7 +174,7 @@ export const settingsSlice = createSlice({
 })
 
 export const { formOpened, draftChanged, formDiscarded, formClosed, reconnectDone, openPin, pinTyped } = settingsSlice.actions
-const { savingSet, pinSet, pinPatched } = settingsSlice.actions
+const { savingSet, pinSet, pinPatched, reconnectSet } = settingsSlice.actions
 
 type Root = {
   settings: SettingsState
@@ -187,10 +196,62 @@ export const selectFormDirty = (state: { settings: SettingsState }): boolean => 
 
 const nameOf = (state: Root, id: string) => state.devices.list.find((d) => d.id === id)?.name ?? "The device"
 
-/** Follows a save that moves the device to another network. The reconnect task fills it in. */
+/**
+ * Polls the info every 2 s, from 2 s on, until the device answers again, and
+ * gives up after 45 s. An answer counts as back after a poll saw the device
+ * down, after 6 s, or when its uptime started after the poll began (a reboot
+ * fast enough that no poll saw it down). The poll ends when `reconnect` is
+ * replaced: Done, Keep waiting, or another device's reconnect.
+ */
+const pollReconnect =
+  (rc: Reconnect): Thunk<void> =>
+  (dispatch, getState) => {
+    let seenDown = rc.seenDown
+    const current = () => {
+      const now = getState().settings.reconnect
+      return !!now && now.deviceId === rc.deviceId && now.started === rc.started && now.phase === "reconnecting"
+    }
+    const tick = async () => {
+      if (!current()) return
+      if (Date.now() - rc.started > RECONNECT_GIVE_UP_MS) {
+        dispatch(reconnectSet({ ...rc, seenDown, phase: "lost" }))
+        return
+      }
+      const res = await dispatch(pollInfo(rc.deviceId))
+      if (!current()) return
+      if (pollInfo.fulfilled.match(res)) {
+        const since = Date.now() - rc.started
+        if (seenDown || since > RECONNECT_SETTLE_MS || res.payload.uptime <= Math.ceil(since / 1000)) {
+          dispatch(reconnectSet({ ...rc, seenDown, phase: "back", ip: res.payload.ip }))
+          void dispatch(fetchDevices())
+          void dispatch(loadInfo(rc.deviceId))
+          void dispatch(loadPending(rc.deviceId))
+          void dispatch(loadConfig(rc.deviceId))
+          return
+        }
+      } else seenDown = true
+      setTimeout(tick, RECONNECT_POLL_MS)
+    }
+    setTimeout(tick, RECONNECT_POLL_MS)
+  }
+
+/** Follows a save that moves the device to another network: the reconnect view, and the poll that ends it. */
 export const startReconnect =
-  (_req: { deviceId: string; target: string; oldIp: string; apName: string }): Thunk<Promise<void>> =>
-  async () => {}
+  ({ deviceId, target, oldIp, apName }: { deviceId: string; target: string; oldIp: string; apName: string }): Thunk<void> =>
+  (dispatch) => {
+    const rc: Reconnect = { deviceId, phase: "reconnecting", started: Date.now(), target, oldIp, ip: "", apName, seenDown: false }
+    dispatch(reconnectSet(rc))
+    dispatch(pollReconnect(rc))
+  }
+
+/** After the reconnect gave up: waits another 45 s, with a new poll. */
+export const keepWaiting = (): Thunk<void> => (dispatch, getState) => {
+  const rc = getState().settings.reconnect
+  if (rc?.phase !== "lost") return
+  const next: Reconnect = { ...rc, phase: "reconnecting", started: Date.now() }
+  dispatch(reconnectSet(next))
+  dispatch(pollReconnect(next))
+}
 
 /**
  * Sends a section's patch. On `pin_required` it opens the PIN dialog with the
@@ -213,11 +274,14 @@ export const saveSection =
       return null
     }
     void dispatch(fetchDevices())
-    void dispatch(loadInfo(req.deviceId))
-    void dispatch(loadPending(req.deviceId))
+    // A reconnect drops the device off the network at once; the reconnect poll reads these when it is back.
+    if (req.after !== "reconnect") {
+      void dispatch(loadInfo(req.deviceId))
+      void dispatch(loadPending(req.deviceId))
+    }
     if (req.after === "none") dispatch(toast("success", `${req.label} saved`))
     else if (req.after === "reboot") void dispatch(rebootNow(req.deviceId))
-    else void dispatch(startReconnect({ deviceId: req.deviceId, target: req.target ?? "", oldIp: req.oldIp ?? "", apName: req.apName ?? "" }))
+    else dispatch(startReconnect({ deviceId: req.deviceId, target: req.target ?? "", oldIp: req.oldIp ?? "", apName: req.apName ?? "" }))
     return res.payload
   }
 

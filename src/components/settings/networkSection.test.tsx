@@ -242,3 +242,15 @@ it("shows one badge tip at a time", async () => {
   await waitFor(() => expect(hovered!.getAttribute("data-state")).toMatch(/open/))
   expect(focused!.getAttribute("data-state")).toBe("closed")
 })
+
+// Tests `SaveBar` (formParts.tsx) through this section's bar.
+// Fails if the page keeps no room above the sticky save bar while it shows (a focused field just above it would be covered, WCAG 2.4.11), or keeps that room after it goes.
+it("keeps focused fields clear of the save bar", async () => {
+  await renderAt(PATH)
+  const room = () => document.documentElement.style.getPropertyValue("--save-bar-room")
+  expect(room()).toBe("")
+  await type(field("mdns"), "porch")
+  expect(room()).toMatch(/^calc\(env\(safe-area-inset-bottom, 0px\) \+ \d+px\)$/)
+  await click(screen.getByRole("button", { name: "Discard" }))
+  expect(room()).toBe("")
+})

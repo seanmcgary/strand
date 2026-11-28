@@ -31,7 +31,8 @@ const meta = {
     info: seeds.backyard.info,
     settings: loaded,
     form: null,
-    actions: { loadConfig: () => {}, onAskRemove: () => {} },
+    reconnect: null,
+    actions: { loadConfig: () => {}, onAskRemove: () => {}, reconnectDone: () => {}, keepWaiting: () => {} },
     sections: {},
   },
 } satisfies Meta<typeof SettingsView>
@@ -57,3 +58,10 @@ export const LoadError: Story = {
   },
 }
 export const UnknownSection: Story = { args: { section: "wifi" } }
+export const WideReconnecting: Story = {
+  args: {
+    wide: true,
+    section: "network",
+    reconnect: { deviceId: "d1", phase: "reconnecting", started: Date.now() - 12_000, target: "HomeNet-IoT", oldIp: "192.168.1.42", ip: "", apName: "WLED-AP", seenDown: false },
+  },
+}

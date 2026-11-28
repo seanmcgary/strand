@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react"
 import { seeds } from "../../../test/fixtures/seeds"
-import { ConfirmLedDialog, CopyDialog, LeaveDialog, RemoveDialog, ScanDialog } from "@/components/settings/settingsDialogs"
+import { ConfirmLedDialog, ConfirmRebootSaveDialog, ConfirmReconnectDialog, CopyDialog, LeaveDialog, RemoveDialog, ScanDialog } from "@/components/settings/settingsDialogs"
 
 const meta = { title: "Settings/Dialogs" } satisfies Meta
 export default meta
@@ -61,4 +61,12 @@ export const ScannedForSavedPassword: Story = {
 
 export const ScanFailed: Story = {
   render: () => <ScanDialog nets={null} error="Backyard isn't responding." onRescan={noop} onPick={noop} onClose={noop} returnFocus={() => null} />,
+}
+
+export const ConfirmReconnect: Story = {
+  render: () => <ConfirmReconnectDialog apName="WLED-AP" onCancel={noop} onSave={noop} returnFocus={() => null} />,
+}
+
+export const ConfirmRebootSave: Story = {
+  render: () => <ConfirmRebootSaveDialog onCancel={noop} onSave={noop} onSaveAndReboot={noop} returnFocus={() => null} />,
 }
