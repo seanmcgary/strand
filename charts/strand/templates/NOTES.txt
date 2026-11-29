@@ -1,0 +1,14 @@
+Strand is running as {{ include "strand.fullname" . }} in namespace {{ .Release.Namespace }}.
+{{- if .Values.ingress.enabled }}
+
+Open: {{ if .Values.ingress.tls }}https{{ else }}http{{ end }}://{{ first .Values.ingress.hosts }}
+{{- else }}
+
+Open it with:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "strand.fullname" . }} 8080:{{ .Values.service.port }}
+  then http://localhost:8080
+{{- end }}
+
+Strand has no login. Anyone who can reach it can control your lights and
+change your controllers' settings. Keep it on your LAN, or put an access
+policy (for example Cloudflare Access) in front of any public host name.

@@ -1,0 +1,97 @@
+# Default values for the strand chart. See README.md for an example install.
+
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  repository: ghcr.io/seanmcgary/strand
+  # REQUIRED: the commit SHA to run. Every image is tagged with the full SHA of
+  # the commit it was built from; there is no moving tag.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# Device discovery uses mDNS (multicast UDP), which does not leave a pod
+# network. With hostNetwork the pod shares the node's network, so discovery
+# finds the controllers on the node's LAN. Without it, controllers can still be
+# added by address. The pod then listens on the node itself, on `port`.
+hostNetwork: true
+
+# The port the server listens on. With hostNetwork this is a port on the node:
+# pick one nothing else on the node uses.
+port: 3000
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  # Each host is also added to ALLOWED_HOSTS.
+  hosts: []
+  #  - strand.example.com
+  tls: []
+  #  - secretName: strand-tls
+  #    hosts:
+  #      - strand.example.com
+
+# Extra host names the server accepts for /api, beyond the ingress hosts, for a
+# proxy that is not this chart's Ingress. The server always accepts IP
+# addresses, localhost and .local names. "*" turns the check off.
+extraAllowedHosts: []
+
+# The SQLite database. Strand runs one process per database, so the chart runs
+# one replica and replaces it with Recreate.
+persistence:
+  enabled: true
+  # Use an existing PersistentVolumeClaim instead of creating one.
+  existingClaim: ""
+  # "" uses the cluster's default StorageClass.
+  storageClass: ""
+  accessModes:
+    - ReadWriteOnce
+  size: 1Gi
+
+# Extra environment variables, for example DEVICE_TIMEOUT_MS or DISCOVERY_WINDOW_MS.
+env: {}
+
+resources:
+  requests:
+    cpu: 25m
+    memory: 96Mi
+  limits:
+    memory: 384Mi
+
+probes:
+  path: /
+  initialDelaySeconds: 2
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 6
+  startupFailureThreshold: 30
+
+# Strand does not call the Kubernetes API.
+automountServiceAccountToken: false
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
