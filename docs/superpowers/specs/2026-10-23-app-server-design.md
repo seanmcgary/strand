@@ -308,11 +308,13 @@ This is how the app finds a device after a Wi-Fi change gives it a new address. 
 
 A device accepts about 6 requests at the same time. More requests get a `503` (`docs/wled-ui-audit/api/limits-and-gotchas.md`). The server does not prevent this. The browser treats `device_busy` as a temporary error, and the user can try again.
 
-## 10. Docker
+## 10. Docker and Kubernetes
 
-- A multi-stage `Dockerfile` with a `node:24` build stage and a `node:24-slim` runtime stage.
-- The runtime stage runs as the `node` user, sets `DATA_DIR=/data`, and declares `/data` as a volume.
-- A `docker-compose.yml` at the repository root, the same as PRD §5.
+- A multi-stage `Dockerfile` with a `node:24` build stage and a `node:24-slim` runtime stage. The build stage runs on the build host's platform. The pnpm version comes from `packageManager` in `package.json`.
+- The runtime stage runs as uid 1000 (the `node` user), sets `DATA_DIR=/data`, and declares `/data` as a volume.
+- A `compose.yaml` at the repository root, the same as PRD §5.
+- CI (`.github/workflows/ci.yaml`, on GitHub-hosted runners) checks every pull request and builds the image. For each commit on `master` it publishes `ghcr.io/seanmcgary/strand:<commit sha>` for `linux/amd64` and `linux/arm64`. There is no moving tag.
+- A Helm chart in `charts/strand` (`charts/strand/README.md`). It has one replica with the `Recreate` strategy, `hostNetwork` for mDNS (on by default), a claim for `/data`, and an optional Ingress whose hosts go into `ALLOWED_HOSTS`. The chart has no site-specific values. A deployment repository pins one commit and installs the chart from that commit with the image of the same SHA.
 
 ## 11. Tests
 
