@@ -5,12 +5,27 @@ const isIpv4 = (address: string): boolean => /^\d{1,3}(\.\d{1,3}){3}$/.test(addr
 
 const MAX_SERVICES = 128;
 
-export const browseWled = (windowMs: number): Promise<{ host: string; port: number; addresses: string[] }[]> =>
+/** How often a browse sends its query again. One query can go unanswered, mostly through an mDNS reflector. */
+const REQUERY_MS = 700;
+
+type Found = { host: string; port: number; addresses: string[] };
+
+/**
+ * Some WLED devices, or the mDNS reflector between two networks, announce only
+ * `_http._tcp` and not `_wled._tcp`. Browse both: the caller checks each address
+ * with `/json/info`, so a device that is not WLED is never listed. `_wled`
+ * results come first, so many `_http` devices cannot push them past a cap.
+ */
+const SERVICE_TYPES = ["wled", "http"] as const;
+
+export const browseWled = (windowMs: number): Promise<Found[]> =>
   new Promise((resolve) => {
-    const found: { host: string; port: number; addresses: string[] }[] = [];
+    const byType: Record<(typeof SERVICE_TYPES)[number], Found[]> = { wled: [], http: [] };
+    let count = 0;
     let bonjour: Bonjour | undefined;
-    let browser: { stop: () => void } | undefined;
+    const browsers: { stop: () => void; update: () => void }[] = [];
     let timer: NodeJS.Timeout | undefined;
+    let requery: NodeJS.Timeout | undefined;
     let done = false;
     const finish = () => {
       if (done) {
@@ -18,39 +33,59 @@ export const browseWled = (windowMs: number): Promise<{ host: string; port: numb
       }
       done = true;
       clearTimeout(timer);
-      try {
-        browser?.stop();
-      } catch {
-        // The browser is already stopped.
+      clearInterval(requery);
+      for (const browser of browsers) {
+        try {
+          browser.stop();
+        } catch {
+          // The browser is already stopped.
+        }
       }
       try {
         bonjour?.destroy();
       } catch {
         // The socket is already gone.
       }
-      resolve(found);
+      const seen = new Set<string>();
+      resolve(
+        [...byType.wled, ...byType.http].filter((s) => {
+          const key = `${s.host.toLowerCase()}:${s.port}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        }),
+      );
     };
     try {
       bonjour = new Bonjour({}, () => finish());
       (bonjour as unknown as { server: { mdns: NodeJS.EventEmitter } }).server.mdns.on("error", () => finish());
-      browser = bonjour.find({ type: "wled" }, (service) => {
-        if (
-          found.length >= MAX_SERVICES ||
-          !(Number.isInteger(service.port) && service.port >= 1 && service.port <= 65535) ||
-          typeof service.host !== "string" ||
-          service.host.length > 253
-        ) {
-          return;
-        }
-        found.push({
-          host: service.host,
-          port: service.port,
-          addresses: (service.addresses ?? []).filter(isIpv4).slice(0, 8),
-        });
-      });
+      for (const type of SERVICE_TYPES) {
+        browsers.push(
+          bonjour.find({ type }, (service) => {
+            if (
+              count >= MAX_SERVICES ||
+              !(Number.isInteger(service.port) && service.port >= 1 && service.port <= 65535) ||
+              typeof service.host !== "string" ||
+              service.host.length > 253
+            ) {
+              return;
+            }
+            count++;
+            byType[type].push({
+              host: service.host,
+              port: service.port,
+              addresses: (service.addresses ?? []).filter(isIpv4).slice(0, 8),
+            });
+          }),
+        );
+      }
+      requery = setInterval(() => {
+        for (const browser of browsers) browser.update();
+      }, REQUERY_MS);
       timer = setTimeout(finish, windowMs);
     } catch {
-      found.length = 0;
+      byType.wled.length = 0;
+      byType.http.length = 0;
       finish();
     }
   });
