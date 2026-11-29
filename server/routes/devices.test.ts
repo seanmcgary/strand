@@ -151,10 +151,19 @@ describe("POST /api/devices/probe", () => {
     expect(res.json<{ message: string }>().message).toContain(host);
   });
 
-  // Fails if a reply that is not from WLED is accepted as a device.
-  it("returns no_device when the brand is not WLED", async () => {
+  // Fails if a vendor build of WLED, which reports its own brand, is refused.
+  it("accepts a vendor build whose brand is not WLED", async () => {
     const t = makeTestApp();
-    const f = await fake(seeds.backyard, { infoOverride: { brand: "Other" } });
+    const f = await fake(seeds.backyard, { infoOverride: { brand: "GLEDOPTO" } });
+    const res = await t.inject({ method: "POST", url: "/api/devices/probe", payload: { host: `127.0.0.1:${f.port}` } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ mac: seeds.backyard.info.mac });
+  });
+
+  // Fails if a reply that is not from WLED is accepted as a device.
+  it("returns no_device when the reply has no WLED build ID", async () => {
+    const t = makeTestApp();
+    const f = await fake(seeds.backyard, { infoOverride: { vid: undefined } });
     const res = await t.inject({ method: "POST", url: "/api/devices/probe", payload: { host: `127.0.0.1:${f.port}` } });
     expect(res.statusCode).toBe(404);
     expect(res.json()).toMatchObject({ error: "no_device" });

@@ -148,7 +148,8 @@ export async function deviceRequest<T>(
 
 /**
  * Reads `/json/info` at an address. Returns `null` when nothing answers, or
- * when the reply is not from WLED (`brand`, `mac`, `ver` and `leds.count` are checked).
+ * when the reply is not from WLED (`brand`, `vid`, `mac`, `ver` and `leds.count` are checked).
+ * A vendor build (for example GLEDOPTO's) is WLED with its own `brand`, so any non-empty `brand` is accepted.
  */
 export async function fetchInfo(deps: AppDeps, ip: string, port: number): Promise<WledInfo | null> {
   let info: Partial<WledInfo> & { brand?: unknown };
@@ -158,7 +159,8 @@ export async function fetchInfo(deps: AppDeps, ip: string, port: number): Promis
     return null;
   }
   if (typeof info !== "object" || info === null) return null;
-  if (info.brand !== "WLED") return null;
+  if (typeof info.brand !== "string" || info.brand === "") return null;
+  if (!Number.isInteger(info.vid)) return null;
   if (typeof info.mac !== "string" || !/^[0-9a-f]{12}$/.test(info.mac)) return null;
   if (typeof info.ver !== "string" || info.ver === "") return null;
   const leds: unknown = info.leds;

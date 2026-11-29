@@ -86,7 +86,7 @@ describe("GET /api/discovery", () => {
   // Fails if an address that does not answer, is not WLED, or is public is returned or contacted.
   it("leaves out addresses that do not answer, are not WLED, or are public", async () => {
     const garage = await fake(seeds.garage);
-    const notWled = await fake(seeds.wled, { infoOverride: { brand: "other" } });
+    const notWled = await fake(seeds.wled, { infoOverride: { vid: undefined } });
     const hosts = spyFetch();
     const t = makeTestApp({
       browse: async () => [

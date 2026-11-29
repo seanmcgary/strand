@@ -189,7 +189,7 @@ Every error body is `{ "error": "<code>", "message": "<text for a person>" }`. T
 
 - `host` can be a host name, an IPv4 address, or an IPv4 address with a port. The server removes a leading `http://` or `https://`, removes any path, and converts the value to lowercase, as the design's mock does. An empty value gets `400 invalid_request`.
 - A bare name with no dot (for example, `wled-backyard`) also tries `<name>.local`.
-- The reply must be a WLED `/json/info` object with `brand: "WLED"`, a `mac`, and a `ver`. If there is no such reply, return `404 no_device`.
+- The reply must be a WLED `/json/info` object with a `brand`, a numeric `vid`, a `mac`, and a `ver`. Vendor builds report their own `brand` (for example `GLEDOPTO`), so any non-empty `brand` is accepted. If there is no such reply, return `404 no_device`.
 - `alreadyAdded` in the probe result is true when a saved device has the same MAC.
 - Add does the probe, returns `409 already_added` if the MAC is saved, and otherwise saves the device with `last_ip` from `info.ip`.
 

@@ -104,7 +104,7 @@ describe("fetchInfo", () => {
   });
 
   // Fails if a reply that is not from WLED is accepted as a device.
-  it.each([{ mac: "ZZ" }, { ver: undefined }])("returns null for %o", async (infoOverride) => {
+  it.each([{ mac: "ZZ" }, { ver: undefined }, { vid: undefined }, { brand: "" }])("returns null for %o", async (infoOverride) => {
     const { fake, t } = await setup({ infoOverride });
     await expect(fetchInfo(t.deps, "127.0.0.1", fake.port)).resolves.toBeNull();
   });
