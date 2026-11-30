@@ -1,0 +1,94 @@
+name: CI
+
+#   check ─┬─> image (pushed on master only)
+#   chart ─┘
+#
+# Runs on GitHub-hosted runners: the repository is public, so a pull request
+# from a fork must never reach a self-hosted runner. Nothing here deploys. A
+# deployment pins one commit SHA and installs charts/strand from that commit
+# with the image of the same SHA.
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch: {}
+
+# A newer push to a pull request cancels the older run. master runs queue, so
+# every master commit gets its image.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Typecheck, lint, test, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The pnpm version comes from package.json `packageManager`.
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec tsc --noEmit
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build && pnpm build:server
+
+  chart:
+    name: Chart lint and render check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.3
+      - run: ./charts/strand/scripts/renderCheck.sh
+
+  image:
+    name: Build image
+    needs: [check, chart]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/seanmcgary/strand
+      PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/master' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+        if: env.PUBLISH == 'true'
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        if: env.PUBLISH == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ${{ env.IMAGE }}
+          # The bare 40-character commit SHA (`prefix=` drops the default
+          # `sha-`). No moving tag: a deployment always names a SHA.
+          tags: |
+            type=sha,format=long,prefix=
+      # A pull request builds for amd64 only, to prove the Dockerfile, and pushes nothing.
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: ${{ env.PUBLISH == 'true' && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
+          push: ${{ env.PUBLISH == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

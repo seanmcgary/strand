@@ -1,0 +1,12 @@
+node_modules
+dist
+dist-server
+data
+.tmp-data
+.git
+.github
+.superpowers
+charts
+docs
+*.db
+.DS_Store

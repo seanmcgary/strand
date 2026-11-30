@@ -1,0 +1,10 @@
+apiVersion: v2
+name: strand
+description: Strand for WLED, a self-hosted web UI for WLED controllers. One Deployment, one Service, an optional Ingress and a volume for its SQLite database.
+type: application
+home: https://github.com/seanmcgary/strand
+sources:
+  - https://github.com/seanmcgary/strand
+# Chart version. Bump it on a change to the chart itself. The application
+# version is the image tag (image.tag, a commit SHA).
+version: 0.1.0
